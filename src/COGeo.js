@@ -93,10 +93,10 @@ export class COGeo extends Dataset {
                     )
                     console.log(`COGeo file ${this.url} opened successfully.`)
 
-                    const imageCount = await this.tiff.getImageCount()
+                    const imageCount = await this.tiff.getImageCount(1)
                     console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
 
-                    this.image = await this.tiff.getImage(1)
+                    this.image = await this.tiff.getImage()
 
                     console.log(`COGeo image size: ${this.image.getWidth()} x ${this.image.getHeight()}`)
 
@@ -138,8 +138,8 @@ export class COGeo extends Dataset {
                     })
                     validateBandNames(bandNames)
 
-                    const bbox = this.image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    console.log(`COGeo bounding box: ${bbox[0]}, ${bbox[1]}, ${bbox[2]}, ${bbox[3]}`)
+                    const bbox = await this.image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    console.log(bbox)
 
                     const [originX, originY] = await this.image.getOrigin()
                     console.log(`COGeo origin: ${originX}, ${originY}`)
