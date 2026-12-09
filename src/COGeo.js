@@ -91,7 +91,35 @@ export class COGeo extends Dataset {
                         this.url,
                         remoteOptions
                     )
-                    this.image = await this.tiff.getImage()
+                    console.log(`COGeo file ${this.url} opened successfully.`)
+
+                    const imageCount = await this.tiff.getImageCount()
+                    console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
+
+                    this.image = await this.tiff.getImage(1)
+
+                    console.log(`COGeo image size: ${this.image.getWidth()} x ${this.image.getHeight()}`)
+
+                    //check it is tiled
+                    //const fd = this.image.fileDirectory
+                    //console.log(fd)
+                    //const isTiled = fd.TileWidth !== undefined
+                    // false => striped TIFF, not a proper COG
+                    //if (!isTiled) throw new Error('COGeo image must be tiled.')
+
+                    //get tiling scheme and check tiles are square
+                    const tileWidth  = this.image.getTileWidth()
+                    const tileHeight = this.image.getTileHeight()
+                    if(tileWidth != tileHeight) throw new Error('COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.')
+                    this.tileSize = tileWidth
+                    const width = this.image.getWidth()
+                    const height = this.image.getHeight()
+
+                    this.tilesX = Math.ceil(width / tileWidth)
+                    this.tilesY = Math.ceil(height / tileHeight)
+
+                    console.log(`COGeo image tiles: ${this.tilesX} x ${this.tilesY} (${tileWidth} x ${tileHeight})`)
+
                     const bandCount = this.image.getSamplesPerPixel()
                     // Select all image bands unless the caller provides an explicit subset.
                     const bands =
@@ -109,6 +137,10 @@ export class COGeo extends Dataset {
                             : `band${bands[index] + 1}`
                     })
                     validateBandNames(bandNames)
+
+                    const [originX, originY] = await this.image.getOrigin()
+                    console.log(`COGeo origin: ${originX}, ${originY}`)
+
 
                     const [resolutionX, resolutionY] = this.image.getResolution()
                     validateRaster(resolutionX, resolutionY, this.image)
@@ -128,6 +160,8 @@ export class COGeo extends Dataset {
                     //console.log(`COGeo pixel size: ${cellWidth} x ${Math.abs(resolutionY)}`)
                     this.resolution = cellWidth
                     this.infoLoadingStatus = 'loaded'
+
+                    console.log('COGeo metadata loaded from ' + this.url)
 
                     // Load an area that arrived while metadata was loading.
                     if (this.pendingView) this.loadView(this.pendingView)
