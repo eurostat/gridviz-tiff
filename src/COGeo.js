@@ -138,6 +138,9 @@ export class COGeo extends Dataset {
                     })
                     validateBandNames(bandNames)
 
+                    const bbox = this.image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    console.log(`COGeo bounding box: ${bbox[0]}, ${bbox[1]}, ${bbox[2]}, ${bbox[3]}`)
+
                     const [originX, originY] = await this.image.getOrigin()
                     console.log(`COGeo origin: ${originX}, ${originY}`)
 
