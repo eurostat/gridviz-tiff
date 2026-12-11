@@ -3,7 +3,6 @@
 
 import { Dataset } from 'gridviz'
 import { fromUrl } from 'geotiff'
-import { readTile } from './COGeoTileReader.js'
 
 /**
  * A dataset composed of a COGeo file.
@@ -28,40 +27,39 @@ export class COGeo extends Dataset {
      */
     constructor(map, url, resolution, opts = {}) {
         super(map, url, resolution, opts)
+
         // Keep transport settings separate from GridViz options such as preprocessing.
         this.remoteOptions = opts.remoteOptions || opts
 
-        /** @type {number[]|undefined} */
-        this.bands = opts.bands
+        /**
+         * The grid info object, from the info.json file.
+         *  @type {GridInfo | undefined}
+         * @private
+         *  */
+        this.info = undefined
 
         /** @type {string} */
         this.infoLoadingStatus = 'notLoaded'
 
-        /** @type {string} */
-        this.dataLoadingStatus = 'notLoaded'
+        /**
+         * The cache of the loaded tiles. It is double indexed: by xT and then yT.
+         * Example: this.cache[xT][yT] returns the tile at [xT][yT] location.
+         * @type {object}
+         * */
+        this.cache = {}
 
-        /** @type {Map<string, Array.<any>>} */
-        this.tileCache = new Map()
-
-        /** @type {Map<string, Promise<Array.<any>>>} */
-        this.pendingTiles = new Map()
-
-        /** @type {{xMin:number,xMax:number,yMin:number,yMax:number}|undefined} */
-        this.pendingView = undefined
-        // A new view invalidates work started by an older, superseded view.
-        this.viewGeneration = 0
-
-        this.getData()
+        //launch loading
+        this.loadInfo()
     }
 
-    /** @returns {this} */
-    getData(extGeo = undefined) {
-        // Remember the requested area if metadata loading is still in progress.
-        if (extGeo) this.pendingView = extGeo
 
-        // Metadata is loaded once; subsequent calls only request a view update.
-        if (this.infoLoadingStatus === 'notLoaded') {
-            this.infoLoadingStatus = 'loading'
+    /**
+     * Load the dataset metadata from the url.
+     * Should be run only once, before any data requests.
+     * @returns this
+     */
+    loadInfo() {
+        if (!this.info && this.infoLoadingStatus === 'notLoaded') {
             ;(async () => {
                 try {
                     // GeoTIFF range requests need to avoid downloading the whole file.
@@ -101,64 +99,80 @@ export class COGeo extends Dataset {
                     const width = image.getWidth()
                     const height = image.getHeight()
 
-                    this.tilesX = Math.ceil(width / tileWidth)
-                    this.tilesY = Math.ceil(height / tileHeight)
+                    const tilesX = Math.ceil(width / tileWidth)
+                    const tilesY = Math.ceil(height / tileHeight)
 
-                    console.log(`COGeo image tiles: ${this.tilesX} x ${this.tilesY} (${tileWidth} x ${tileHeight})`)
+                    console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
 
-                    this.bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    console.log(this.bbox)
+                    const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    console.log(bbox)
 
                     const [originX, originY] = await image.getOrigin()
                     console.log(`COGeo origin: ${originX}, ${originY}`)
 
                     const [resolutionX, resolutionY] = image.getResolution()
                     validateRaster(resolutionX, resolutionY, image)
-                    this.resolution = Math.abs(resolutionX)
-                    console.log(this.resolution)
+                    const resolution = Math.abs(resolutionX)
+                    console.log(resolution)
 
-                    this.noData = image.getGDALNoData()
-                    console.log(this.noData)
-
-
-                    const bandCount = image.getSamplesPerPixel()
-                    // Select all image bands unless the caller provides an explicit subset.
-                    this.bands =
-                        this.bands === undefined
-                            ? Array.from({ length: bandCount }, (_, index) => index)
-                            : this.bands
-                    console.log(`COGeo bands: ${this.bands.join(', ')}`)
-
-                    validateBands(this.bands, bandCount)
-                    // GDAL metadata supplies descriptive names and per-band no-data values.
-                    const metadata = this.bands.map((band) => image.getGDALMetadata(band))
-                    const bandNames = metadata.map((bandMetadata, index) => {
-                        const description = bandMetadata && bandMetadata.DESCRIPTION
-                        return typeof description === 'string' && description.length
-                            ? description
-                            : `band${this.bands[index] + 1}`
-                    })
-                    validateBandNames(bandNames)
-
-                    this.bandNames = bandNames
-                    console.log(`COGeo band names: ${this.bandNames.join(', ')}`)
+                    const noData = image.getGDALNoData()
+                    console.log(noData)
 
                     console.log('COGeo metadata loaded from ' + this.url)
-                    this.infoLoadingStatus = 'loaded'
 
-                    // Load an area that arrived while metadata was loading.
-                    if (this.pendingView) this.loadView(this.pendingView)
+                    // store info
+                    this.info = {
+                        tileSizeCell: tileWidth,
+                        originPoint: { x: originX, y: originY },
+                        resolutionGeo: resolution,
+                        tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY }
+                    }
+                    console.log(this.info)
+
+                    this.infoLoadingStatus = 'loaded'
                     if (this.map) this.map.redraw()
                 } catch (error) {
-                    if (error && error.name === 'AbortError') return
                     console.error('Could not load metadata from ' + this.url)
                     console.error(error)
                     this.infoLoadingStatus = 'failed'
                 }
             })()
+
+            /*
+            const request = { dataset: this, kind: 'info', url: this.url + 'info.json' }
+            const finish = this.map && this.map.beginGridLoad ? this.map.beginGridLoad(request) : undefined
+            ; (async () => {
+                try {
+                    const data = await json(this.url + 'info.json')
+                    this.info = data
+                    this.resolution = data.resolutionGeo
+                    this.infoLoadingStatus = 'loaded'
+                    this.map.redraw()
+                    if (finish) finish('loaded')
+                } catch (error) {
+                    //mark as failed
+                    this.infoLoadingStatus = 'failed'
+                    if (finish) finish('error', error)
+                }
+            })()*/
+        } else if ((this.infoLoadingStatus === 'loaded' || this.infoLoadingStatus === 'failed'))
+            this.map.redraw()
+        return this
+    }
+
+
+
+    /** @returns {this} */
+    getData(extGeo = undefined) {
+
+        //TODO
+
+        /*
+        if (this.infoLoadingStatus === 'notLoaded') {
+            this.loadInfo()
         } else if (this.infoLoadingStatus === 'loaded' && extGeo) {
             this.loadView(extGeo)
-        }
+        }*/
 
         return this
     }
@@ -243,3 +257,4 @@ function getClippedBoundingBox(image, extGeo) {
     return [xMin, yMin, xMax, yMax]
 }
 
+/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object }} GridInfo */
