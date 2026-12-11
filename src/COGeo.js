@@ -81,16 +81,13 @@ export class COGeo extends Dataset {
                             ? { maxRanges: this.remoteOptions.maxRanges }
                             : {}),
                     }
-                    this.tiff = await fromUrl(
-                        this.url,
-                        remoteOptions
-                    )
+                    const tiff = await fromUrl(this.url, remoteOptions)
                     console.log(`COGeo file ${this.url} opened successfully.`)
 
-                    const imageCount = await this.tiff.getImageCount()
+                    const imageCount = await tiff.getImageCount()
                     console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
 
-                    const image = await this.tiff.getImage(1)
+                    const image = await tiff.getImage()
 
                     console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
 
@@ -115,50 +112,44 @@ export class COGeo extends Dataset {
 
                     console.log(`COGeo image tiles: ${this.tilesX} x ${this.tilesY} (${tileWidth} x ${tileHeight})`)
 
-                    const bandCount = image.getSamplesPerPixel()
-                    // Select all image bands unless the caller provides an explicit subset.
-                    const bands =
-                        this.bands === undefined
-                            ? Array.from({ length: bandCount }, (_, index) => index)
-                            : this.bands
+                    this.bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    console.log(this.bbox)
 
-                    validateBands(bands, bandCount)
-                    // GDAL metadata supplies descriptive names and per-band no-data values.
-                    const metadata = bands.map((band) => image.getGDALMetadata(band))
-                    const bandNames = metadata.map((bandMetadata, index) => {
-                        const description = bandMetadata && bandMetadata.DESCRIPTION
-                        return typeof description === 'string' && description.length
-                            ? description
-                            : `band${bands[index] + 1}`
-                    })
-                    validateBandNames(bandNames)
-
-                    const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    console.log(bbox)
-
-                    const [originX, originY] = image.getOrigin()
+                    const [originX, originY] = await image.getOrigin()
                     console.log(`COGeo origin: ${originX}, ${originY}`)
 
                     const [resolutionX, resolutionY] = image.getResolution()
                     validateRaster(resolutionX, resolutionY, image)
+                    this.resolution = Math.abs(resolutionX)
+                    console.log(this.resolution)
 
-                    this.rasterInfo = {
-                        count: bands.length,
-                        names: bandNames,
-                        noData: image.getGDALNoData(),
-                        metadata,
-                    }
-                    this.bands = bands
+                    this.noData = image.getGDALNoData()
+                    console.log(this.noData)
 
-                    //console.log(this.rasterInfo)
 
-                    // GridViz uses one resolution value, so validate that pixels are square.
-                    const cellWidth = Math.abs(resolutionX)
-                    //console.log(`COGeo pixel size: ${cellWidth} x ${Math.abs(resolutionY)}`)
-                    this.resolution = cellWidth
-                    this.infoLoadingStatus = 'loaded'
+                    const bandCount = image.getSamplesPerPixel()
+                    // Select all image bands unless the caller provides an explicit subset.
+                    this.bands =
+                        this.bands === undefined
+                            ? Array.from({ length: bandCount }, (_, index) => index)
+                            : this.bands
+
+                    validateBands(this.bands, bandCount)
+                    // GDAL metadata supplies descriptive names and per-band no-data values.
+                    const metadata = this.bands.map((band) => image.getGDALMetadata(band))
+                    const bandNames = metadata.map((bandMetadata, index) => {
+                        const description = bandMetadata && bandMetadata.DESCRIPTION
+                        return typeof description === 'string' && description.length
+                            ? description
+                            : `band${this.bands[index] + 1}`
+                    })
+                    validateBandNames(bandNames)
+
+                    this.bandNames = bandNames
+
 
                     console.log('COGeo metadata loaded from ' + this.url)
+                    this.infoLoadingStatus = 'loaded'
 
                     // Load an area that arrived while metadata was loading.
                     if (this.pendingView) this.loadView(this.pendingView)
@@ -185,6 +176,19 @@ export class COGeo extends Dataset {
     async loadView(extGeo) {
     }
 
+
+    /** @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo */
+    updateViewCache(extGeo) {
+        this.cellsViewCache = []
+        // Keep only cells whose grid area overlaps the current view.
+        for (const cell of this.cells) {
+            if (+cell.x + this.resolution < extGeo.xMin) continue
+            if (+cell.x - this.resolution > extGeo.xMax) continue
+            if (+cell.y + this.resolution < extGeo.yMin) continue
+            if (+cell.y - this.resolution > extGeo.yMax) continue
+            this.cellsViewCache.push(cell)
+        }
+    }
 }
 
 
