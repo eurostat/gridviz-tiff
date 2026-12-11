@@ -31,9 +31,6 @@ export class COGeo extends Dataset {
         // Keep transport settings separate from GridViz options such as preprocessing.
         this.remoteOptions = opts.remoteOptions || opts
 
-        /** @type {Array.<COGeoCell>} */
-        this.cells = []
-
         /** @type {number[]|undefined} */
         this.bands = opts.bands
 
@@ -42,9 +39,6 @@ export class COGeo extends Dataset {
 
         /** @type {string} */
         this.dataLoadingStatus = 'notLoaded'
-
-        /** @type {COGeoRasterInfo|undefined} */
-        this.rasterInfo = undefined
 
         /** @type {Map<string, Array.<any>>} */
         this.tileCache = new Map()
@@ -133,6 +127,7 @@ export class COGeo extends Dataset {
                         this.bands === undefined
                             ? Array.from({ length: bandCount }, (_, index) => index)
                             : this.bands
+                    console.log(`COGeo bands: ${this.bands.join(', ')}`)
 
                     validateBands(this.bands, bandCount)
                     // GDAL metadata supplies descriptive names and per-band no-data values.
@@ -146,7 +141,7 @@ export class COGeo extends Dataset {
                     validateBandNames(bandNames)
 
                     this.bandNames = bandNames
-
+                    console.log(`COGeo band names: ${this.bandNames.join(', ')}`)
 
                     console.log('COGeo metadata loaded from ' + this.url)
                     this.infoLoadingStatus = 'loaded'
@@ -159,7 +154,6 @@ export class COGeo extends Dataset {
                     console.error('Could not load metadata from ' + this.url)
                     console.error(error)
                     this.infoLoadingStatus = 'failed'
-                    this.cells = []
                 }
             })()
         } else if (this.infoLoadingStatus === 'loaded' && extGeo) {
@@ -174,20 +168,16 @@ export class COGeo extends Dataset {
      * @returns {Promise<void>}
      */
     async loadView(extGeo) {
+
+
+
+
     }
 
 
     /** @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo */
     updateViewCache(extGeo) {
-        this.cellsViewCache = []
-        // Keep only cells whose grid area overlaps the current view.
-        for (const cell of this.cells) {
-            if (+cell.x + this.resolution < extGeo.xMin) continue
-            if (+cell.x - this.resolution > extGeo.xMax) continue
-            if (+cell.y + this.resolution < extGeo.yMin) continue
-            if (+cell.y - this.resolution > extGeo.yMax) continue
-            this.cellsViewCache.push(cell)
-        }
+        //TODO based on tiles
     }
 }
 
@@ -228,6 +218,14 @@ function validateRaster(resolutionX, resolutionY, image) {
         throw new Error('Rotated COGeo images are not supported.')
 }
 
+
+
+
+
+
+
+
+
 /**
  * @param {any} image
  * @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo
@@ -245,168 +243,3 @@ function getClippedBoundingBox(image, extGeo) {
     return [xMin, yMin, xMax, yMax]
 }
 
-/**
- * @typedef {{x:number,y:number,[key:string]:any}} COGeoCell
- * @typedef {{count:number,names:string[],noData:any,metadata:Array.<Record<string,any>|null>}} COGeoRasterInfo
- */
-
-/**
- * @param {{headers?:Record<string,string>,credentials?:RequestCredentials,maxRanges?:number}} options
- * @returns {object}
- */
-function getRemoteOptions(options) {
-    return {
-        allowFullFile: false,
-        ...(options.headers ? { headers: options.headers } : {}),
-        ...(options.credentials ? { credentials: options.credentials } : {}),
-        ...(Number.isInteger(options.maxRanges) ? { maxRanges: options.maxRanges } : {}),
-    }
-}
-
-/**
- * @param {number} tileX
- * @param {number} tileY
- * @param {number} tileWidth
- * @param {number} tileHeight
- * @param {number} imageWidth
- * @param {number} imageHeight
- * @returns {[number,number,number,number]}
- */
-function getTileWindow(tileX, tileY, tileWidth, tileHeight, imageWidth, imageHeight) {
-    // Clamp the final tile to the image edge, since edge tiles may be partial.
-    const xMin = tileX * tileWidth
-    const yMin = tileY * tileHeight
-    return [
-        xMin,
-        yMin,
-        Math.min(xMin + tileWidth, imageWidth),
-        Math.min(yMin + tileHeight, imageHeight),
-    ]
-}
-
-/**
- * @param {{
- *  raster:Array.<ArrayLike<number>>,
- *  tileWindow:[number,number,number,number],
- *  window:[number,number,number,number],
- *  originX:number,
- *  originY:number,
- *  resolutionX:number,
- *  resolutionY:number,
- *  isPixelArea:boolean,
- *  bands:number[],
- *  rasterInfo:COGeoRasterInfo,
- *  preprocess?:function(COGeoCell):boolean
- * }} options
- * @returns {Array.<COGeoCell>}
- */
-function cellsFromRaster({
-    raster,
-    tileWindow,
-    window,
-    originX,
-    originY,
-    resolutionX,
-    resolutionY,
-    isPixelArea,
-    bands,
-    rasterInfo,
-    preprocess,
-}) {
-    if (!Array.isArray(raster) || raster.length !== bands.length)
-        throw new Error('COGeo tile data does not match the selected bands.')
-
-    const tileWidth = tileWindow[2] - tileWindow[0]
-    const tileHeight = tileWindow[3] - tileWindow[1]
-    if (raster.some((band) => band.length !== tileWidth * tileHeight))
-        throw new Error('COGeo tile data does not match its dimensions.')
-
-    // Limit raster iteration to the intersection of this tile and the requested pixel window.
-    const xStart = Math.max(tileWindow[0], window[0])
-    const yStart = Math.max(tileWindow[1], window[1])
-    const xStop = Math.min(tileWindow[2], window[2])
-    const yStop = Math.min(tileWindow[3], window[3])
-    /** @type {Array.<COGeoCell>} */
-    const cells = []
-
-    for (let y = yStart; y < yStop; y++) {
-        for (let x = xStart; x < xStop; x++) {
-            // Raster arrays are flat, so convert the pixel's row and column into a linear index.
-            const pixel = (y - tileWindow[1]) * tileWidth + x - tileWindow[0]
-            const left = originX + x * resolutionX
-            const top = originY + y * resolutionY
-            const cell = /** @type {COGeoCell} */ ({
-                // Pixel-area values use a corner; point values use the pixel center.
-                x: snapIntegerNoise(
-                    isPixelArea ? Math.min(left, left + resolutionX) : left - Math.abs(resolutionX) / 2
-                ),
-                y: snapIntegerNoise(
-                    isPixelArea ? Math.min(top, top + resolutionY) : top - Math.abs(resolutionY) / 2
-                ),
-            })
-            let hasData = false
-
-            for (let bandIndex = 0; bandIndex < bands.length; bandIndex++) {
-                const value = raster[bandIndex][pixel]
-                const bandNoData = getBandNoData(rasterInfo.noData, rasterInfo.metadata[bandIndex])
-                const isNoData = Number.isNaN(value) || isNoDataValue(value, bandNoData)
-                // Map each TIFF band to a named property on the GridViz cell.
-                cell[rasterInfo.names[bandIndex]] = isNoData ? undefined : value
-                if (!isNoData) hasData = true
-            }
-
-            // Skip pixels with no valid band values, then apply the optional user filter.
-            if (!hasData) continue
-            if (preprocess && preprocess(cell) === false) continue
-            cells.push(cell)
-        }
-    }
-    return cells
-}
-
-/** @param {number} value */
-function snapIntegerNoise(value) {
-    // Remove floating-point noise only when the result is effectively an integer.
-    const nearestInteger = Math.round(value)
-    return Math.abs(value - nearestInteger) < 1e-9 ? nearestInteger : value
-}
-
-/**
- * @param {number} originX
- * @param {number} originY
- * @param {number} resolutionX
- * @param {number} resolutionY
- * @param {number} width
- * @param {number} height
- * @param {[number,number,number,number]} bbox
- * @returns {[number,number,number,number]|undefined}
- */
-function getPixelWindow(originX, originY, resolutionX, resolutionY, width, height, bbox) {
-    // Transform both geographic axes, then normalize and clamp the resulting pixel bounds.
-    const columns = [
-        (bbox[0] - originX) / resolutionX,
-        (bbox[2] - originX) / resolutionX,
-    ]
-    const rows = [
-        (bbox[1] - originY) / resolutionY,
-        (bbox[3] - originY) / resolutionY,
-    ]
-    const xMin = Math.max(0, Math.floor(Math.min(...columns)))
-    const xMax = Math.min(width, Math.ceil(Math.max(...columns)))
-    const yMin = Math.max(0, Math.floor(Math.min(...rows)))
-    const yMax = Math.min(height, Math.ceil(Math.max(...rows)))
-    if (xMin >= xMax || yMin >= yMax) return undefined
-    return [xMin, yMin, xMax, yMax]
-}
-
-function getBandNoData(globalNoData, metadata) {
-    // Per-band GDAL metadata takes precedence over the TIFF-wide no-data value.
-    const value = metadata ? metadata.NODATA_VALUE : undefined
-    if (value !== undefined) return Number(value)
-    return globalNoData
-}
-
-function isNoDataValue(value, noDataValue) {
-    if (noDataValue === null) return false
-    return Number.isNaN(noDataValue) ? Number.isNaN(value) : value === noDataValue
-}
