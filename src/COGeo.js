@@ -2,7 +2,7 @@
 'use strict'
 
 import { Dataset } from 'gridviz'
-import { fromUrl, BaseDecoder } from 'geotiff'
+import { fromUrl, BaseDecoder, Pool, GeoTIFFImage } from 'geotiff'
 
 
 
@@ -19,6 +19,7 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 /** How many times the request of each tile has failed with no answer */
 const tileFailures = new Map()
 
+const pool = new Pool();
 
 
 /**
@@ -80,7 +81,7 @@ export class COGeo extends Dataset {
      */
     loadInfo() {
         if (!this.info && this.infoLoadingStatus === 'notLoaded') {
-            ;(async () => {
+            ; (async () => {
                 try {
                     // GeoTIFF range requests need to avoid downloading the whole file.
                     const remoteOptions = {
@@ -113,9 +114,9 @@ export class COGeo extends Dataset {
                     //if (!isTiled) throw new Error('COGeo image must be tiled.')
 
                     //get tiling scheme and check tiles are square
-                    const tileWidth  = this.image.getTileWidth()
+                    const tileWidth = this.image.getTileWidth()
                     const tileHeight = this.image.getTileHeight()
-                    if(tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
+                    if (tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
                     this.tileSize = tileWidth
                     const width = this.image.getWidth()
                     const height = this.image.getHeight()
@@ -262,23 +263,9 @@ export class COGeo extends Dataset {
                         //index = yT * info.xTiles + xT.
                         console.log(`COGeo loading tile ${xT},${yT}`)
 
-
-                        const sample = 0 //TODO: support multiple bands
-                        //let data = await this.image.getTileOrStrip(xT, yT, sample, new BaseDecoder(undefined));
-                        // tile = { x, y, sample, data: ArrayBuffer }  (decompressed, full tile size incl. padding)
-
-                        //console.log(data)
-
-                        //const bits = this.image.getBitsPerSample(sample);
-                        //const format = this.image.getSampleFormat(sample); // 1=uint, 2=int, 3=float
-
-                        /*
-                        let TypedArray;
-                        if (format === 3) TypedArray = bits === 64 ? Float64Array : Float32Array;
-                        else if (format === 2) TypedArray = bits === 8 ? Int8Array : bits === 16 ? Int16Array : Int32Array;
-                        else TypedArray = bits === 8 ? Uint8Array : bits === 16 ? Uint16Array : Uint32Array;
-                        data = TypedArray(tile.data)
-                        */
+                        //TODO
+                        const data = await this.readTile(xT, yT, { pool, crop: true })
+                        console.log(data)
 
                         this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
 
@@ -293,6 +280,81 @@ export class COGeo extends Dataset {
         }
 
         return this
+    }
+
+
+    /**
+     * Read and decode one tile from an already-opened COG image.
+     *
+     * @param {number} col          tile column (0 = leftmost)
+     * @param {number} row          tile row (0 = topmost)
+     * @param {object} [options]
+     * @param {Pool}   [options.pool]       geotiff.js decoder Pool (web workers)
+     * @param {AbortSignal} [options.signal]
+     * @param {boolean} [options.crop=false] crop edge-tile padding
+     * @returns {Promise<{width, height, bands: TypedArray[], planar: number}>}
+     */
+    async readTile(col, row, { pool, signal, crop = false } = {}) {
+        const image = this.image
+        const tileW = image.getTileWidth();
+        const tileH = image.getTileHeight();
+        const imgW = image.getWidth();
+        const imgH = image.getHeight();
+
+        const tilesAcross = Math.ceil(imgW / tileW);
+        const tilesDown = Math.ceil(imgH / tileH);
+        if (col < 0 || row < 0 || col >= tilesAcross || row >= tilesDown) {
+            throw new RangeError(
+                `Tile (${col},${row}) out of range; grid is ${tilesAcross}x${tilesDown}`
+            );
+        }
+
+        const nBands = image.getSamplesPerPixel();
+        const planar = image.fileDirectory.PlanarConfiguration ?? 1;
+
+        // Typed array constructor from sample format + bit depth
+        const bits = image.getBitsPerSample(0);
+        const format = image.getSampleFormat(0); // 1=uint, 2=int, 3=float
+        let TypedArray;
+        if (format === 3) TypedArray = bits === 64 ? Float64Array : Float32Array;
+        else if (format === 2) TypedArray = bits === 8 ? Int8Array : bits === 16 ? Int16Array : Int32Array;
+        else TypedArray = bits === 8 ? Uint8Array : bits === 16 ? Uint16Array : Uint32Array;
+
+        // Fetch + decode
+        let interleaved = null;   // planar === 1: one array with all bands interleaved
+        let perBand = null;       // planar === 2: one array per band
+
+        if (planar === 1) {
+            const tile = await image.getTileOrStrip(col, row, 0, pool, signal);
+            interleaved = new TypedArray(tile.data);
+        } else {
+            const tiles = await Promise.all(
+                Array.from({ length: nBands }, (_, s) =>
+                    image.getTileOrStrip(col, row, s, pool, signal)
+                )
+            );
+            perBand = tiles.map((t) => new TypedArray(t.data));
+        }
+
+        // Region of the tile that holds real data (edge tiles are padded)
+        const validW = crop ? Math.min(tileW, imgW - col * tileW) : tileW;
+        const validH = crop ? Math.min(tileH, imgH - row * tileH) : tileH;
+
+        // Build one array per band, optionally cropped
+        const bands = [];
+        for (let b = 0; b < nBands; b++) {
+            const out = new TypedArray(validW * validH);
+            for (let y = 0; y < validH; y++) {
+                for (let x = 0; x < validW; x++) {
+                    out[y * validW + x] = perBand
+                        ? perBand[b][y * tileW + x]
+                        : interleaved[(y * tileW + x) * nBands + b];
+                }
+            }
+            bands.push(out);
+        }
+
+        return { width: validW, height: validH, bands, planar };
     }
 
 
