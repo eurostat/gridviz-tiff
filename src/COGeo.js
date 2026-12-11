@@ -122,8 +122,8 @@ export class COGeo extends Dataset {
 
                     //console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
 
-                    //const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    //console.log(bbox)
+                    const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    console.log(bbox)
 
                     const [originX, originY] = await image.getOrigin()
                     //console.log(`COGeo origin: ${originX}, ${originY}`)
