@@ -93,24 +93,24 @@ export class COGeo extends Dataset {
                     )
                     console.log(`COGeo file ${this.url} opened successfully.`)
 
-                    const imageCount = await this.tiff.getImageCount(1)
+                    const imageCount = await this.tiff.getImageCount()
                     console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
 
-                    this.image = await this.tiff.getImage()
+                    this.image = await this.tiff.getImage(1)
 
                     console.log(`COGeo image size: ${this.image.getWidth()} x ${this.image.getHeight()}`)
 
                     //check it is tiled
-                    //const fd = this.image.fileDirectory
+                    const fd = this.image.fileDirectory
                     //console.log(fd)
-                    //const isTiled = fd.TileWidth !== undefined
+                    const isTiled = fd.TileWidth !== undefined
                     // false => striped TIFF, not a proper COG
-                    //if (!isTiled) throw new Error('COGeo image must be tiled.')
+                    if (!isTiled) throw new Error('COGeo image must be tiled.')
 
                     //get tiling scheme and check tiles are square
                     const tileWidth  = this.image.getTileWidth()
                     const tileHeight = this.image.getTileHeight()
-                    if(tileWidth != tileHeight) throw new Error('COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.')
+                    if(tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
                     this.tileSize = tileWidth
                     const width = this.image.getWidth()
                     const height = this.image.getHeight()
@@ -129,7 +129,7 @@ export class COGeo extends Dataset {
 
                     validateBands(bands, bandCount)
                     // GDAL metadata supplies descriptive names and per-band no-data values.
-                    const metadata = await Promise.all(bands.map((band) => this.image.getGDALMetadata(band)))
+                    const metadata = bands.map((band) => this.image.getGDALMetadata(band))
                     const bandNames = metadata.map((bandMetadata, index) => {
                         const description = bandMetadata && bandMetadata.DESCRIPTION
                         return typeof description === 'string' && description.length
@@ -138,10 +138,10 @@ export class COGeo extends Dataset {
                     })
                     validateBandNames(bandNames)
 
-                    const bbox = await this.image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    const bbox = this.image.getBoundingBox()   // [minX, minY, maxX, maxY]
                     console.log(bbox)
 
-                    const [originX, originY] = await this.image.getOrigin()
+                    const [originX, originY] = this.image.getOrigin()
                     console.log(`COGeo origin: ${originX}, ${originY}`)
 
 
