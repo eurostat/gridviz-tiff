@@ -2,7 +2,7 @@
 'use strict'
 
 import { Dataset } from 'gridviz'
-import { fromUrl } from 'geotiff'
+import { fromUrl, BaseDecoder } from 'geotiff'
 
 
 
@@ -149,7 +149,7 @@ export class COGeo extends Dataset {
                         tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY },
                         noData: noData
                     }
-                    console.log(this.info)
+                    //console.log(this.info)
 
                     this.infoLoadingStatus = 'loaded'
                     if (this.map) this.map.redraw()
@@ -255,39 +255,44 @@ export class COGeo extends Dataset {
                 this.cache[xT][yT] = "loading";
 
                 (async () => {
-                    //load tile from COGeo file
+                    try {
+                        //load tile from COGeo file
 
-                    //TODO
-                    //index = yT * info.xTiles + xT.
-                    console.log(`COGeo loading tile ${xT},${yT}`)
+                        //TODO
+                        //index = yT * info.xTiles + xT.
+                        console.log(`COGeo loading tile ${xT},${yT}`)
 
 
+                        const sample = 0 //TODO: support multiple bands
+                        //let data = await this.image.getTileOrStrip(xT, yT, sample, new BaseDecoder(undefined));
+                        // tile = { x, y, sample, data: ArrayBuffer }  (decompressed, full tile size incl. padding)
 
-                    this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
+                        //console.log(data)
+
+                        //const bits = this.image.getBitsPerSample(sample);
+                        //const format = this.image.getSampleFormat(sample); // 1=uint, 2=int, 3=float
+
+                        /*
+                        let TypedArray;
+                        if (format === 3) TypedArray = bits === 64 ? Float64Array : Float32Array;
+                        else if (format === 2) TypedArray = bits === 8 ? Int8Array : bits === 16 ? Int16Array : Int32Array;
+                        else TypedArray = bits === 8 ? Uint8Array : bits === 16 ? Uint16Array : Uint32Array;
+                        data = TypedArray(tile.data)
+                        */
+
+                        this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
+
+                    } catch (error) {
+                        console.error(`COGeo failed to load tile ${xT},${yT} from ${this.url}`)
+                        console.error(error)
+                        this.cache[xT][yT] = 'failed'
+                    }
 
                 })()
             }
         }
 
         return this
-    }
-
-
-    async readRawTile(col, row, sample = 0) {
-        if (!this.image) {loadInfo(); return}
-
-        const tile = await this.image.getTileOrStrip(col, row, sample);
-        // tile = { x, y, sample, data: ArrayBuffer }  (decompressed, full tile size incl. padding)
-
-        const bits = this.image.getBitsPerSample(sample);
-        const format = this.image.getSampleFormat(sample); // 1=uint, 2=int, 3=float
-
-        let TypedArray;
-        if (format === 3) TypedArray = bits === 64 ? Float64Array : Float32Array;
-        else if (format === 2) TypedArray = bits === 8 ? Int8Array : bits === 16 ? Int16Array : Int32Array;
-        else TypedArray = bits === 8 ? Uint8Array : bits === 16 ? Uint16Array : Uint32Array;
-
-        return new TypedArray(tile.data)
     }
 
 
