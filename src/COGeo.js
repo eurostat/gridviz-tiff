@@ -199,8 +199,8 @@ export class COGeo extends Dataset {
         return {
             xMin: Math.floor((e.xMin - po.x) / (r * s)),
             xMax: Math.floor((e.xMax - po.x) / (r * s)),
-            yMin: Math.floor(-(e.yMin - po.y) / (r * s)),
-            yMax: Math.floor(-(e.yMax - po.y) / (r * s)),
+            yMin: Math.floor(-(e.yMax - po.y) / (r * s)),
+            yMax: Math.floor(-(e.yMin - po.y) / (r * s)),
         }
     }
 
