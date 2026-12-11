@@ -100,12 +100,13 @@ export class COGeo extends Dataset {
 
                     console.log(`COGeo image size: ${this.image.getWidth()} x ${this.image.getHeight()}`)
 
+                    //TODO
                     //check it is tiled
-                    const fd = this.image.fileDirectory
+                    //const fd = this.image.fileDirectory
                     //console.log(fd)
-                    const isTiled = fd.TileWidth !== undefined
+                    //const isTiled = fd.TileWidth !== undefined
                     // false => striped TIFF, not a proper COG
-                    if (!isTiled) throw new Error('COGeo image must be tiled.')
+                    //if (!isTiled) throw new Error('COGeo image must be tiled.')
 
                     //get tiling scheme and check tiles are square
                     const tileWidth  = this.image.getTileWidth()
