@@ -61,6 +61,7 @@ export class COGeo extends Dataset {
         /**
          * The cache of the loaded tiles. It is double indexed: by xT and then yT.
          * Example: this.cache[xT][yT] returns the tile at [xT][yT] location.
+         * In COG, Y is from top to bottom, so the top left tile is [0][0].
          * @type {object}
          * */
         this.cache = {}
@@ -122,10 +123,11 @@ export class COGeo extends Dataset {
 
                     //console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
 
-                    const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    console.log(bbox)
+                    //const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    //console.log(bbox)
 
-                    const [originX, originY] = await image.getOrigin()
+                    // top left corner
+                    const [originX, originY] = image.getOrigin()
                     //console.log(`COGeo origin: ${originX}, ${originY}`)
 
                     const [resolutionX, resolutionY] = image.getResolution()
@@ -189,6 +191,7 @@ export class COGeo extends Dataset {
             return
         }
 
+        //top left corner
         const po = this.info.originPoint,
             r = this.info.resolutionGeo,
             s = this.info.tileSizeCell
@@ -196,8 +199,8 @@ export class COGeo extends Dataset {
         return {
             xMin: Math.floor((e.xMin - po.x) / (r * s)),
             xMax: Math.floor((e.xMax - po.x) / (r * s)),
-            yMin: Math.floor((e.yMin - po.y) / (r * s)),
-            yMax: Math.floor((e.yMax - po.y) / (r * s)),
+            yMin: Math.floor(-(e.yMin - po.y) / (r * s)),
+            yMax: Math.floor(-(e.yMax - po.y) / (r * s)),
         }
     }
 
@@ -223,7 +226,6 @@ export class COGeo extends Dataset {
 
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
-                console.log(`COGeo getData() tile ${xT},${yT} from ${this.url}`)
 
                 //prepare cache
                 if (!this.cache[xT]) this.cache[xT] = {}
@@ -254,6 +256,7 @@ export class COGeo extends Dataset {
                     //load tile from COGeo file
 
                     //TODO
+                    //index = yT * info.xTiles + xT.
                     console.log(`COGeo loading tile ${xT},${yT} from ${this.url}`)
                     this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
 
@@ -335,6 +338,7 @@ function getGridTile(COGTileData, xT, yT, gridInfo) {
         cell.y = tile.extGeo.yMin + cell.y * r
     }*/
 
+    tile.lastUsed = now()
     return tile
 }
 
