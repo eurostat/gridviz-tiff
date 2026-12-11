@@ -204,18 +204,27 @@ export class COGeo extends Dataset {
 
     /** @returns {this} */
     getData(extGeo = undefined) {
+
         //check if info has been loaded
         if (!this.info) return this
+
+        console.log(`COGeo getData() extGeo: ${extGeo.xMin},${extGeo.yMin} - ${extGeo.xMax},${extGeo.yMax}`)
 
         //tiles within the scope
         const tb = this.getTilingEnvelope(extGeo)
         if (!tb) return this
 
+        console.log(`COGeo getData() tiling envelope: ${tb.xMin},${tb.yMin} - ${tb.xMax},${tb.yMax}`)
+
         //grid bounds
         const gb = this.info.tilingBounds
 
+        console.log(`COGeo getData() grid bounds: ${gb.xMin},${gb.yMin} - ${gb.xMax},${gb.yMax}`)
+
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
+                console.log(`COGeo getData() tile ${xT},${yT} from ${this.url}`)
+
                 //prepare cache
                 if (!this.cache[xT]) this.cache[xT] = {}
 
@@ -241,8 +250,14 @@ export class COGeo extends Dataset {
                 //mark tile as loading
                 this.cache[xT][yT] = "loading";
 
+                (async () => {
+                    //load tile from COGeo file
 
+                    //TODO
+                    console.log(`COGeo loading tile ${xT},${yT} from ${this.url}`)
+                    this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
 
+                })()
             }
         }
 
@@ -313,6 +328,7 @@ function getGridTile(COGTileData, xT, yT, gridInfo) {
     }
 
     //TODO: adapt for COG image
+    tile.cells = []
     /*tile.cells = cells
     for (let cell of tile.cells) {
         cell.x = tile.extGeo.xMin + cell.x * r
