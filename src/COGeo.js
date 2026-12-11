@@ -74,14 +74,15 @@ export class COGeo extends Dataset {
                             : {}),
                     }
                     const tiff = await fromUrl(this.url, remoteOptions)
-                    console.log(`COGeo file ${this.url} opened successfully.`)
+                    //console.log(`COGeo file ${this.url} opened successfully.`)
 
+                    //TODO deal with case when several images ?
                     const imageCount = await tiff.getImageCount()
-                    console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
+                    //console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
 
                     const image = await tiff.getImage()
 
-                    console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
+                    //console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
 
                     //TODO
                     //check it is tiled
@@ -102,30 +103,30 @@ export class COGeo extends Dataset {
                     const tilesX = Math.ceil(width / tileWidth)
                     const tilesY = Math.ceil(height / tileHeight)
 
-                    console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
+                    //console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
 
-                    const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    console.log(bbox)
+                    //const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    //console.log(bbox)
 
                     const [originX, originY] = await image.getOrigin()
-                    console.log(`COGeo origin: ${originX}, ${originY}`)
+                    //console.log(`COGeo origin: ${originX}, ${originY}`)
 
                     const [resolutionX, resolutionY] = image.getResolution()
                     validateRaster(resolutionX, resolutionY, image)
                     const resolution = Math.abs(resolutionX)
-                    console.log(resolution)
+                    //console.log(resolution)
 
                     const noData = image.getGDALNoData()
-                    console.log(noData)
-
-                    console.log('COGeo metadata loaded from ' + this.url)
+                    //console.log(noData)
+                    //console.log('COGeo metadata loaded from ' + this.url)
 
                     // store info
                     this.info = {
                         tileSizeCell: tileWidth,
                         originPoint: { x: originX, y: originY },
                         resolutionGeo: resolution,
-                        tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY }
+                        tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY },
+                        noData: noData
                     }
                     console.log(this.info)
 
@@ -257,4 +258,4 @@ function getClippedBoundingBox(image, extGeo) {
     return [xMin, yMin, xMax, yMax]
 }
 
-/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object }} GridInfo */
+/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object, noData:number }} GridInfo */
