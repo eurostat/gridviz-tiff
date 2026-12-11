@@ -48,6 +48,8 @@ export class COGeo extends Dataset {
         // Keep transport settings separate from GridViz options such as preprocessing.
         this.remoteOptions = opts.remoteOptions || opts
 
+        this.image = undefined
+
         /**
          * The grid info object, from the info.json file.
          *  @type {GridInfo | undefined}
@@ -95,10 +97,10 @@ export class COGeo extends Dataset {
                     //console.log(`COGeo file ${this.url} opened successfully.`)
 
                     //TODO deal with case when several images ?
-                    const imageCount = await tiff.getImageCount()
+                    //const imageCount = await this.tiff.getImageCount()
                     //console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
 
-                    const image = await tiff.getImage()
+                    this.image = await tiff.getImage()
 
                     //console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
 
@@ -111,12 +113,12 @@ export class COGeo extends Dataset {
                     //if (!isTiled) throw new Error('COGeo image must be tiled.')
 
                     //get tiling scheme and check tiles are square
-                    const tileWidth  = image.getTileWidth()
-                    const tileHeight = image.getTileHeight()
+                    const tileWidth  = this.image.getTileWidth()
+                    const tileHeight = this.image.getTileHeight()
                     if(tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
                     this.tileSize = tileWidth
-                    const width = image.getWidth()
-                    const height = image.getHeight()
+                    const width = this.image.getWidth()
+                    const height = this.image.getHeight()
 
                     const tilesX = Math.ceil(width / tileWidth)
                     const tilesY = Math.ceil(height / tileHeight)
@@ -127,15 +129,15 @@ export class COGeo extends Dataset {
                     //console.log(bbox)
 
                     // top left corner
-                    const [originX, originY] = image.getOrigin()
+                    const [originX, originY] = this.image.getOrigin()
                     //console.log(`COGeo origin: ${originX}, ${originY}`)
 
-                    const [resolutionX, resolutionY] = image.getResolution()
-                    validateRaster(resolutionX, resolutionY, image)
+                    const [resolutionX, resolutionY] = this.image.getResolution()
+                    validateRaster(resolutionX, resolutionY, this.image)
                     const resolution = Math.abs(resolutionX)
                     //console.log(resolution)
 
-                    const noData = image.getGDALNoData()
+                    const noData = this.image.getGDALNoData()
                     //console.log(noData)
                     //console.log('COGeo metadata loaded from ' + this.url)
 
@@ -211,18 +213,18 @@ export class COGeo extends Dataset {
         //check if info has been loaded
         if (!this.info) return this
 
-        console.log(`COGeo getData() extGeo: ${extGeo.xMin},${extGeo.yMin} - ${extGeo.xMax},${extGeo.yMax}`)
+        //console.log(`COGeo getData() extGeo: ${extGeo.xMin},${extGeo.yMin} - ${extGeo.xMax},${extGeo.yMax}`)
 
         //tiles within the scope
         const tb = this.getTilingEnvelope(extGeo)
         if (!tb) return this
 
-        console.log(`COGeo getData() tiling envelope: ${tb.xMin},${tb.yMin} - ${tb.xMax},${tb.yMax}`)
+        //console.log(`COGeo getData() tiling envelope: ${tb.xMin},${tb.yMin} - ${tb.xMax},${tb.yMax}`)
 
         //grid bounds
         const gb = this.info.tilingBounds
 
-        console.log(`COGeo getData() grid bounds: ${gb.xMin},${gb.yMin} - ${gb.xMax},${gb.yMax}`)
+        //console.log(`COGeo getData() grid bounds: ${gb.xMin},${gb.yMin} - ${gb.xMax},${gb.yMax}`)
 
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
@@ -257,7 +259,10 @@ export class COGeo extends Dataset {
 
                     //TODO
                     //index = yT * info.xTiles + xT.
-                    console.log(`COGeo loading tile ${xT},${yT} from ${this.url}`)
+                    console.log(`COGeo loading tile ${xT},${yT}`)
+
+
+
                     this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
 
                 })()
@@ -266,6 +271,25 @@ export class COGeo extends Dataset {
 
         return this
     }
+
+
+    async readRawTile(col, row, sample = 0) {
+        if (!this.image) {loadInfo(); return}
+
+        const tile = await this.image.getTileOrStrip(col, row, sample);
+        // tile = { x, y, sample, data: ArrayBuffer }  (decompressed, full tile size incl. padding)
+
+        const bits = this.image.getBitsPerSample(sample);
+        const format = this.image.getSampleFormat(sample); // 1=uint, 2=int, 3=float
+
+        let TypedArray;
+        if (format === 3) TypedArray = bits === 64 ? Float64Array : Float32Array;
+        else if (format === 2) TypedArray = bits === 8 ? Int8Array : bits === 16 ? Int16Array : Int32Array;
+        else TypedArray = bits === 8 ? Uint8Array : bits === 16 ? Uint16Array : Uint32Array;
+
+        return new TypedArray(tile.data)
+    }
+
 
 
     /**
