@@ -43,12 +43,6 @@ export class COGeo extends Dataset {
         /** @type {string} */
         this.dataLoadingStatus = 'notLoaded'
 
-        /** @type {any} */
-        this.tiff = undefined
-
-        /** @type {any} */
-        this.image = undefined
-
         /** @type {COGeoRasterInfo|undefined} */
         this.rasterInfo = undefined
 
@@ -96,32 +90,32 @@ export class COGeo extends Dataset {
                     const imageCount = await this.tiff.getImageCount()
                     console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
 
-                    this.image = await this.tiff.getImage(1)
+                    const image = await this.tiff.getImage(1)
 
-                    console.log(`COGeo image size: ${this.image.getWidth()} x ${this.image.getHeight()}`)
+                    console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
 
                     //TODO
                     //check it is tiled
-                    //const fd = this.image.fileDirectory
+                    //const fd = image.fileDirectory
                     //console.log(fd)
                     //const isTiled = fd.TileWidth !== undefined
                     // false => striped TIFF, not a proper COG
                     //if (!isTiled) throw new Error('COGeo image must be tiled.')
 
                     //get tiling scheme and check tiles are square
-                    const tileWidth  = this.image.getTileWidth()
-                    const tileHeight = this.image.getTileHeight()
+                    const tileWidth  = image.getTileWidth()
+                    const tileHeight = image.getTileHeight()
                     if(tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
                     this.tileSize = tileWidth
-                    const width = this.image.getWidth()
-                    const height = this.image.getHeight()
+                    const width = image.getWidth()
+                    const height = image.getHeight()
 
                     this.tilesX = Math.ceil(width / tileWidth)
                     this.tilesY = Math.ceil(height / tileHeight)
 
                     console.log(`COGeo image tiles: ${this.tilesX} x ${this.tilesY} (${tileWidth} x ${tileHeight})`)
 
-                    const bandCount = this.image.getSamplesPerPixel()
+                    const bandCount = image.getSamplesPerPixel()
                     // Select all image bands unless the caller provides an explicit subset.
                     const bands =
                         this.bands === undefined
@@ -130,7 +124,7 @@ export class COGeo extends Dataset {
 
                     validateBands(bands, bandCount)
                     // GDAL metadata supplies descriptive names and per-band no-data values.
-                    const metadata = bands.map((band) => this.image.getGDALMetadata(band))
+                    const metadata = bands.map((band) => image.getGDALMetadata(band))
                     const bandNames = metadata.map((bandMetadata, index) => {
                         const description = bandMetadata && bandMetadata.DESCRIPTION
                         return typeof description === 'string' && description.length
@@ -139,20 +133,19 @@ export class COGeo extends Dataset {
                     })
                     validateBandNames(bandNames)
 
-                    const bbox = this.image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                    const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
                     console.log(bbox)
 
-                    const [originX, originY] = this.image.getOrigin()
+                    const [originX, originY] = image.getOrigin()
                     console.log(`COGeo origin: ${originX}, ${originY}`)
 
-
-                    const [resolutionX, resolutionY] = this.image.getResolution()
-                    validateRaster(resolutionX, resolutionY, this.image)
+                    const [resolutionX, resolutionY] = image.getResolution()
+                    validateRaster(resolutionX, resolutionY, image)
 
                     this.rasterInfo = {
                         count: bands.length,
                         names: bandNames,
-                        noData: this.image.getGDALNoData(),
+                        noData: image.getGDALNoData(),
                         metadata,
                     }
                     this.bands = bands
@@ -190,193 +183,6 @@ export class COGeo extends Dataset {
      * @returns {Promise<void>}
      */
     async loadView(extGeo) {
-        if (!this.image || !this.rasterInfo || !this.bands) return
-
-        // Ignore results from this load if a newer view request has started.
-        const generation = ++this.viewGeneration
-        // Restrict the requested rectangle to the raster's geographic bounds.
-        const bbox = getClippedBoundingBox(this.image, extGeo)
-        if (!bbox) {
-            this.cells = []
-            this.cellsViewCache = []
-            this.dataLoadingStatus = 'loaded'
-            return
-        }
-
-        this.dataLoadingStatus = 'loading'
-
-        try {
-            const [originX, originY] = this.image.getOrigin()
-            const [resolutionX, resolutionY] = this.image.getResolution()
-            // Pixel-area rasters use the grid corner as the cell position; point rasters use the pixel center.
-            const isPixelArea = this.image.getGeoKeys()?.GTRasterTypeGeoKey !== 2
-            // Convert the geographic bounding box into a half-open pixel window.
-            const window = getPixelWindow(
-                originX,
-                originY,
-                resolutionX,
-                resolutionY,
-                this.image.getWidth(),
-                this.image.getHeight(),
-                bbox
-            )
-
-            if (!window) {
-                this.cells = []
-                this.cellsViewCache = []
-                this.dataLoadingStatus = 'loaded'
-                return
-            }
-
-            const tileWidth = this.image.getTileWidth()
-            const tileHeight = this.image.getTileHeight()
-
-            //console.log(this.image.getOrigin())
-            //console.log(`COGeo tile size: ${tileWidth} x ${tileHeight}`)
-
-            if (
-                !Number.isInteger(tileWidth) ||
-                tileWidth <= 0 ||
-                !Number.isInteger(tileHeight) ||
-                tileHeight <= 0
-            )
-                throw new Error('COGeo image tile dimensions must be positive integers.')
-            // Find every COG tile intersecting the requested pixel window.
-            const minTileX = Math.floor(window[0] / tileWidth)
-            const maxTileX = Math.ceil(window[2] / tileWidth)
-            const minTileY = Math.floor(window[1] / tileHeight)
-            const maxTileY = Math.ceil(window[3] / tileHeight)
-            const remoteOptions = getRemoteOptions(this.remoteOptions)
-            const tileTasks = []
-            for (let tileY = minTileY; tileY < maxTileY; tileY++) {
-                for (let tileX = minTileX; tileX < maxTileX; tileX++) {
-                    tileTasks.push({ tileX, tileY })
-                }
-            }
-
-            const cells = []
-            // Limit concurrent tile reads while preserving deterministic tile and cell processing.
-            for (let index = 0; index < tileTasks.length; index += 4) {
-                const batch = tileTasks.slice(index, index + 4)
-                const rasters = await Promise.all(
-                    batch.map(({ tileX, tileY }) =>
-                        this.getTile(tileX, tileY, tileWidth, tileHeight, remoteOptions)
-                    )
-                )
-                if (generation !== this.viewGeneration) return
-
-                for (let tileIndex = 0; tileIndex < batch.length; tileIndex++) {
-                    const { tileX, tileY } = batch[tileIndex]
-                    const raster = rasters[tileIndex]
-                    // Clip and convert only the visible portion of each raster tile.
-                    const tileWindow = getTileWindow(
-                        tileX,
-                        tileY,
-                        tileWidth,
-                        tileHeight,
-                        this.image.getWidth(),
-                        this.image.getHeight()
-                    )
-                    const tileCells = cellsFromRaster({
-                        raster,
-                        tileWindow,
-                        window,
-                        originX,
-                        originY,
-                        resolutionX,
-                        resolutionY,
-                        isPixelArea,
-                        bands: this.bands,
-                        rasterInfo: this.rasterInfo,
-                        preprocess: this.preprocess,
-                    })
-                    cells.push(...tileCells)
-                }
-            }
-
-            // Publish the complete result only after all batches pass validation.
-            this.cells = cells
-            this.dataLoadingStatus = 'loaded'
-            this.updateViewCache(extGeo)
-            if (this.map) this.map.redraw()
-        } catch (error) {
-            if (generation !== this.viewGeneration) return
-            console.error('Could not load view from ' + this.url)
-            console.error(error)
-            this.dataLoadingStatus = 'failed'
-            this.cells = []
-        }
-    }
-
-    /**
-     * @param {number} tileX
-     * @param {number} tileY
-     * @param {number} tileWidth
-     * @param {number} tileHeight
-     * @param {object} remoteOptions
-     * @returns {Promise<Array.<any>>}
-     */
-    getTile(tileX, tileY, tileWidth, tileHeight, remoteOptions) {
-        const bands = this.bands
-        if (!bands) throw new Error('COGeo bands have not been initialized.')
-        const key = `${tileX},${tileY}`
-        // Refresh recently used entries and serve cached tile data immediately.
-        if (this.tileCache.has(key)) {
-            const raster = this.tileCache.get(key)
-            if (!raster) throw new Error('Cached COGeo tile is unavailable.')
-            this.tileCache.delete(key)
-            this.tileCache.set(key, raster)
-            return Promise.resolve(raster)
-        }
-        // Multiple view requests can share one in-flight read for the same tile.
-        const pendingRequest = this.pendingTiles.get(key)
-        if (pendingRequest) return pendingRequest
-
-        const window = getTileWindow(
-            tileX,
-            tileY,
-            tileWidth,
-            tileHeight,
-            this.image.getWidth(),
-            this.image.getHeight()
-        )
-        const request = readTile(this.url, remoteOptions, this.image, window, bands)
-        const tilePromise = request.then(
-            (raster) => {
-                // Validate the returned shape before using it to build cells.
-                if (!Array.isArray(raster) || raster.length !== bands.length)
-                    throw new Error('COGeo tile data does not match the selected bands.')
-                const pixelCount = (window[2] - window[0]) * (window[3] - window[1])
-                if (raster.some((band) => band.length !== pixelCount))
-                    throw new Error('COGeo tile data does not match its dimensions.')
-                this.tileCache.set(key, raster)
-                // Keep the cache bounded by evicting the least recently used tile.
-                while (this.tileCache.size > 64) {
-                    const oldest = this.tileCache.keys().next().value
-                    if (oldest === undefined) break
-                    this.tileCache.delete(oldest)
-                }
-                return raster
-            }
-        ).finally(() => {
-            // Remove the completed promise only if it is still this tile's latest request.
-            if (this.pendingTiles.get(key) === tilePromise) this.pendingTiles.delete(key)
-        })
-        this.pendingTiles.set(key, tilePromise)
-        return tilePromise
-    }
-
-    /** @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo */
-    updateViewCache(extGeo) {
-        this.cellsViewCache = []
-        // Keep only cells whose grid area overlaps the current view.
-        for (const cell of this.cells) {
-            if (+cell.x + this.resolution < extGeo.xMin) continue
-            if (+cell.x - this.resolution > extGeo.xMax) continue
-            if (+cell.y + this.resolution < extGeo.yMin) continue
-            if (+cell.y - this.resolution > extGeo.yMax) continue
-            this.cellsViewCache.push(cell)
-        }
     }
 
 }
