@@ -4,6 +4,23 @@
 import { Dataset } from 'gridviz'
 import { fromUrl } from 'geotiff'
 
+
+
+// The tiles that are loaded are kept, so that going back to a place needs no new request. They are kept as lists of cell objects, which
+// take a lot of memory (the education grid of the Statistical Atlas reached 1.5 GB after some minutes of panning and zooming), so the
+// number of cells kept by all the TiledParquetGrid together is limited (TiledParquetGrid.maxCachedCells): when there are more, the tiles
+// that were used the longest time ago are dropped, and loaded again if the map needs them. The tiles of the view on the screen, and
+// those used in the last KEEP_MS ms, are never dropped.
+const KEEP_MS = 3000
+/** All the tiles kept, of every dataset. */
+const keptTiles = new Set()
+let keptCells = 0
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+/** How many times the request of each tile has failed with no answer */
+const tileFailures = new Map()
+
+
+
 /**
  * A dataset composed of a COGeo file.
  * @see https://www.cogeo.org/
@@ -162,59 +179,150 @@ export class COGeo extends Dataset {
     }
 
 
+    /**
+     * Compute a tiling envelope from a geographical envelope.
+     * This is the function to use to know which tiles to download for a geographical view.
+     */
+    getTilingEnvelope(e) {
+        if (!this.info) {
+            this.loadInfo()
+            return
+        }
+
+        const po = this.info.originPoint,
+            r = this.info.resolutionGeo,
+            s = this.info.tileSizeCell
+
+        return {
+            xMin: Math.floor((e.xMin - po.x) / (r * s)),
+            xMax: Math.floor((e.xMax - po.x) / (r * s)),
+            yMin: Math.floor((e.yMin - po.y) / (r * s)),
+            yMax: Math.floor((e.yMax - po.y) / (r * s)),
+        }
+    }
+
 
     /** @returns {this} */
     getData(extGeo = undefined) {
+        //check if info has been loaded
+        if (!this.info) return this
 
-        //TODO
+        //tiles within the scope
+        const tb = this.getTilingEnvelope(extGeo)
+        if (!tb) return this
 
-        /*
-        if (this.infoLoadingStatus === 'notLoaded') {
-            this.loadInfo()
-        } else if (this.infoLoadingStatus === 'loaded' && extGeo) {
-            this.loadView(extGeo)
-        }*/
+        //grid bounds
+        const gb = this.info.tilingBounds
+
+        for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
+            for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
+                //prepare cache
+                if (!this.cache[xT]) this.cache[xT] = {}
+
+                //check if tile exists in the cache. A 'failed' tile is deliberately
+                //NOT retried here: getData() runs on every redraw, and redraw() fires
+                //on every pointermove during a pan/zoom (dozens of times per second).
+                //Retrying synchronously on every one of those calls turns one transient
+                //failure into a self-sustaining retry storm - many requests per second
+                //to the same tile URL, none of which ever get a chance to succeed -
+                //which starves that tile (and, by saturating the browser's per-origin
+                //connection limit, neighboring tiles too) into staying blank
+                //indefinitely. The scheduled retry in the catch block below already
+                //clears 'failed' and triggers a redraw a fixed 1500ms after the
+                //failure, which is the only retry path we want.
+                /** @type {object} */
+                let tile = this.cache[xT][yT]
+                if (tile) {
+                    //in the view: not to be dropped
+                    if (typeof tile === 'object') tile.lastUsed = now()
+                    continue
+                }
+
+                //mark tile as loading
+                this.cache[xT][yT] = "loading";
+
+
+
+            }
+        }
 
         return this
     }
 
+
     /**
-     * @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo
-     * @returns {Promise<void>}
+     * Fill the view cache with all cells which are within a geographical envelope.
+    /** @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo
      */
-    async loadView(extGeo) {
-
-
-
-
-    }
-
-
-    /** @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo */
     updateViewCache(extGeo) {
-        //TODO based on tiles
+        //
+        this.cellsViewCache = []
+
+        //check if info has been loaded
+        if (!this.info) return
+
+        //tiles within the scope
+        const tb = this.getTilingEnvelope(extGeo)
+        if (!tb) return
+
+        //grid bounds
+        const gb = this.info.tilingBounds
+
+        for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
+            if (!this.cache[xT]) continue
+            for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
+                //get tile
+                /** @type {object} */
+                const tile = this.cache[xT][yT]
+                if (!tile || typeof tile === 'string') continue
+                tile.lastUsed = now()
+
+                //get cells
+                //this.cellsViewCache = this.cellsViewCache.concat(tile.cells)
+
+                for (const cell of tile.cells) {
+                    if (+cell.x + this.resolution < extGeo.xMin) continue
+                    if (+cell.x - this.resolution > extGeo.xMax) continue
+                    if (+cell.y + this.resolution < extGeo.yMin) continue
+                    if (+cell.y - this.resolution > extGeo.yMax) continue
+                    this.cellsViewCache.push(cell)
+                }
+            }
+        }
     }
 }
 
 
+//TODO: adapt for COG image
+function getGridTile(COGTileData, xT, yT, gridInfo) {
 
-function validateBands(bands, sampleCount) {
-    // Zero-based TIFF sample indexes must be valid and unambiguous.
-    if (!Array.isArray(bands) || bands.length === 0)
-        throw new Error('The bands option must be a non-empty array of zero-based sample indexes.')
-    if (bands.some((band) => !Number.isInteger(band) || band < 0 || band >= sampleCount))
-        throw new RangeError(`Band indexes must be integers between 0 and ${sampleCount - 1}.`)
-    if (new Set(bands).size !== bands.length)
-        throw new Error('The bands option must not contain duplicate indexes.')
+    const tile = {}
+    /** @type {number} */
+    tile.x = xT
+    /** @type {number} */
+    tile.y = yT
+
+    const r = gridInfo.resolutionGeo
+    const s = gridInfo.tileSizeCell
+
+    tile.extGeo = {
+        xMin: gridInfo.originPoint.x + r * s * tile.x,
+        xMax: gridInfo.originPoint.x + r * s * (tile.x + 1),
+        yMin: gridInfo.originPoint.y + r * s * tile.y,
+        yMax: gridInfo.originPoint.y + r * s * (tile.y + 1),
+    }
+
+    //TODO: adapt for COG image
+    /*tile.cells = cells
+    for (let cell of tile.cells) {
+        cell.x = tile.extGeo.xMin + cell.x * r
+        cell.y = tile.extGeo.yMin + cell.y * r
+    }*/
+
+    return tile
 }
 
-function validateBandNames(bandNames) {
-    // Names become GridViz cell properties, so they must be unique and cannot shadow coordinates.
-    if (new Set(bandNames).size !== bandNames.length)
-        throw new Error('COGeo band names must be unique to create cell properties.')
-    if (bandNames.some((name) => name === 'x' || name === 'y'))
-        throw new Error('COGeo band names cannot be "x" or "y", which are reserved for cell coordinates.')
-}
+
 
 function validateRaster(resolutionX, resolutionY, image) {
     // GridViz requires uniformly spaced, square pixels and rejects affine rotations.
@@ -236,26 +344,5 @@ function validateRaster(resolutionX, resolutionY, image) {
 
 
 
-
-
-
-
-
-/**
- * @param {any} image
- * @param {{xMin:number,xMax:number,yMin:number,yMax:number}} extGeo
- * @returns {[number,number,number,number]|undefined}
- */
-function getClippedBoundingBox(image, extGeo) {
-    // Intersect the requested view with the image footprint before converting to pixels.
-    const bbox = image.getBoundingBox()
-    if (!Array.isArray(bbox) || bbox.length !== 4) return undefined
-    const xMin = Math.max(extGeo.xMin, bbox[0])
-    const xMax = Math.min(extGeo.xMax, bbox[2])
-    const yMin = Math.max(extGeo.yMin, bbox[1])
-    const yMax = Math.min(extGeo.yMax, bbox[3])
-    if (xMin >= xMax || yMin >= yMax) return undefined
-    return [xMin, yMin, xMax, yMax]
-}
 
 /** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object, noData:number }} GridInfo */
