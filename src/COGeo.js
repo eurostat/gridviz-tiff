@@ -263,6 +263,7 @@ export class COGeo extends Dataset {
                         //index = yT * info.xTiles + xT.
                         console.log(`COGeo loading tile ${xT},${yT}`)
 
+
                         //TODO
                         const data = await this.readTile(xT, yT, { pool, crop: true })
                         console.log(data)
