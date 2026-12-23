@@ -157,7 +157,7 @@ export class COGeo extends Dataset {
                         tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY },
                         noData: noData
                     }
-                    //console.log(this.info)
+                    console.log(this.info)
 
                     this.infoLoadingStatus = 'loaded'
                     if (this.map) this.map.redraw()
