@@ -215,6 +215,7 @@ export class COGeo extends Dataset {
         //console.log(`COGeo getData() grid bounds: ${gb.xMin},${gb.yMin} - ${gb.xMax},${gb.yMax}`)
 
         const pool = this.pool
+        const ts = this.info.tileSizeCell;
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
 
@@ -235,7 +236,6 @@ export class COGeo extends Dataset {
                 this.cache[xT][yT] = "loading";
 
                 // and launch http request to load it.
-                const ts = this.info.tileSizeCell;
                 (async () => {
                     try {
                         console.log(`COGeo loading tile ${xT},${yT}`)
@@ -244,8 +244,9 @@ export class COGeo extends Dataset {
                         // Pixel window aligned on the tile: [left, top, right, bottom]
                         const window = [xT * ts, yT * ts, (xT + 1) * ts, (yT + 1) * ts];
                         const data = await this.image.readRasters({ window, pool });
+                        // use image.getTileOrStrip ?
                         const tile = this.makeTileFromCOGData(data, xT, yT, window)
-                        console.log(tile)
+                        console.log(`Done ${xT},${yT}`)
 
                         this.cache[xT][yT] = tile
 
