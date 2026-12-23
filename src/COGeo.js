@@ -6,7 +6,7 @@ import { fromUrl, BaseDecoder, Pool, GeoTIFFImage } from 'geotiff'
 
 
 
-// The tiles that are loaded are kept, so that going back to a place needs no new request. They are kept as lists of cell objects, which
+// The tiles that are loaded are cached, so that going back to a place needs no new request.
 // take a lot of memory (the education grid of the Statistical Atlas reached 1.5 GB after some minutes of panning and zooming), so the
 // number of cells kept by all the TiledParquetGrid together is limited (TiledParquetGrid.maxCachedCells): when there are more, the tiles
 // that were used the longest time ago are dropped, and loaded again if the map needs them. The tiles of the view on the screen, and
@@ -49,16 +49,23 @@ export class COGeo extends Dataset {
         // Keep transport settings separate from GridViz options such as preprocessing.
         this.remoteOptions = opts.remoteOptions || opts
 
+        /**
+         * The tiff image, loaded from tiff.getImage()
+         * @type {GeoTIFFImage | undefined}
+         * @private
+         */
         this.image = undefined
 
         /**
-         * The grid info object, from the info.json file.
+         * Information on the COGeo file: origin point, resolution, etc.
          *  @type {GridInfo | undefined}
          * @private
          *  */
         this.info = undefined
 
-        /** @type {string} */
+        /** 
+         * Flag indicating if the COGeo information has been loaded.
+         * @type {string} */
         this.infoLoadingStatus = 'notLoaded'
 
         /**
@@ -69,18 +76,19 @@ export class COGeo extends Dataset {
          * */
         this.cache = {}
 
-        //launch loading
+        //launch loading of the COGeo information.
         this.loadInfo()
     }
 
 
     /**
-     * Load the dataset metadata from the url.
+     * Load the COGeo information/metadata from the url.
      * Should be run only once, before any data requests.
      * @returns this
      */
     loadInfo() {
         if (!this.info && this.infoLoadingStatus === 'notLoaded') {
+            this.infoLoadingStatus = "Loading"
             ; (async () => {
                 try {
                     // GeoTIFF range requests need to avoid downloading the whole file.
