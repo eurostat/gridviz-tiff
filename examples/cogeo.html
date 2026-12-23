@@ -51,8 +51,8 @@
         <header>
             <div id="controls">
                 <select id="band">
-                    <option value="n1">n1</option>
-                    <option value="n5">n5</option>
+                    <option value="band1">band1</option>
+                    <option value="band2">band5</option>
                 </select>
                 <span id="status">Preparing metadata...</span>
             </div>
@@ -75,7 +75,7 @@
                 .addZoomButtons()
 
             const dataset = new gridviz.tiff.COGeo(map, cogUrl, 100)
-            let selectedBand = 'n1'
+            let selectedBand = 'band1'
 
             function updateLayer() {
                 selectedBand = document.getElementById('band').value
@@ -100,8 +100,8 @@
                 map.layers = [
                     new gridviz.GridLayer(dataset, [style], {
                         cellInfoHTML: (cell) =>
-                            `n1: ${cell.n1 === undefined ? 'NoData' : cell.n1}<br>` +
-                            `n5: ${cell.n5 === undefined ? 'NoData' : cell.n5}`,
+                            `band1: ${cell.band1 === undefined ? 'NoData' : cell.band1}<br>` +
+                            `band2: ${cell.band2 === undefined ? 'NoData' : cell.band2}`,
                     }),
                 ]
                 map.redraw()
