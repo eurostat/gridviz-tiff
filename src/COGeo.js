@@ -91,7 +91,6 @@ export class COGeo extends Dataset {
             this.infoLoadingStatus = "Loading"
             ; (async () => {
                 try {
-                    // GeoTIFF range requests need to avoid downloading the whole file.
                     const remoteOptions = {
                         allowFullFile: false,
                         ...(this.remoteOptions.headers ? { headers: this.remoteOptions.headers } : {}),
@@ -168,26 +167,7 @@ export class COGeo extends Dataset {
                     this.infoLoadingStatus = 'failed'
                 }
             })()
-
-            /*
-            const request = { dataset: this, kind: 'info', url: this.url + 'info.json' }
-            const finish = this.map && this.map.beginGridLoad ? this.map.beginGridLoad(request) : undefined
-            ; (async () => {
-                try {
-                    const data = await json(this.url + 'info.json')
-                    this.info = data
-                    this.resolution = data.resolutionGeo
-                    this.infoLoadingStatus = 'loaded'
-                    this.map.redraw()
-                    if (finish) finish('loaded')
-                } catch (error) {
-                    //mark as failed
-                    this.infoLoadingStatus = 'failed'
-                    if (finish) finish('error', error)
-                }
-            })()*/
-        } else if ((this.infoLoadingStatus === 'loaded' || this.infoLoadingStatus === 'failed'))
-            this.map.redraw()
+        }
         return this
     }
 
@@ -465,4 +445,4 @@ function validateRaster(resolutionX, resolutionY, image) {
 
 
 
-/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object, noData:number }} GridInfo */
+/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object, noData:number|null }} GridInfo */
