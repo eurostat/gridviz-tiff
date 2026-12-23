@@ -283,19 +283,19 @@ export class COGeo extends Dataset {
 
         const r = this.info.resolutionGeo
         const s = this.info.tileSizeCell
+        const oX = this.info?.originPoint.x;
+        const oy = this.info?.originPoint.y;
 
         //const bandsNb = data.len
 
         tile.extGeo = {
-            xMin: this.info.originPoint.x + r * s * tile.x,
-            xMax: this.info.originPoint.x + r * s * (tile.x + 1),
-            yMin: this.info.originPoint.y + r * s * tile.y,
-            yMax: this.info.originPoint.y + r * s * (tile.y + 1),
+            xMin: oX + r * s * tile.x,
+            xMax: oX + r * s * (tile.x + 1),
+            yMin: oY + r * s * tile.y,
+            yMax: oY + r * s * (tile.y + 1),
         }
 
         const [left, top] = window;
-        const originX = this.info?.originPoint.x;
-        const originY = this.info?.originPoint.y;
 
         const [resX, resY] = this.image?.getResolution();
         // resY is negative for north-up images
@@ -317,13 +317,13 @@ export class COGeo extends Dataset {
             // padding outside the image
 
             // Lower edge of the cell (also correct if resY is positive)
-            const y = originY + Math.min(imageRow * resY, (imageRow + 1) * resY);
+            const y = oy + Math.min(imageRow * resY, (imageRow + 1) * resY);
 
             for (let col = 0; col < data.width; col++) {
                 const imageCol = left + col;
                 if (imageCol < 0 || imageCol >= imageWidth) continue;
 
-                const cell = { x: originX + imageCol * resX, y };
+                const cell = { x: oX + imageCol * resX, y };
                 const i = row * data.width + col;
                 let hasValue = false;
 
