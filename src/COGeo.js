@@ -250,13 +250,13 @@ export class COGeo extends Dataset {
 
                         // Pixel window aligned on the tile: [left, top, right, bottom]
                         const window = [xT * ts, yT * ts, (xT + 1) * ts, (yT + 1) * ts];
+                        //console.log(window)
 
                         // One typed array per band, already decompressed
-                        console.log(window)
                         const data = await this.image.readRasters({ window });
                         console.log(data)
 
-                        this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
+                        this.cache[xT][yT] = this.makeTileFromCOGData(data, xT, yT)
 
                     } catch (error) {
                         console.error(`COGeo failed to load tile ${xT},${yT} from ${this.url}`)
@@ -269,6 +269,40 @@ export class COGeo extends Dataset {
 
         return this
     }
+
+    //TODO: adapt for COG image
+    makeTileFromCOGData(data, xT, yT) {
+
+        const tile = {}
+        /** @type {number} */
+        tile.x = xT
+        /** @type {number} */
+        tile.y = yT
+
+        const r = this.info.resolutionGeo
+        const s = this.info.tileSizeCell
+
+        //const bandsNb = data.len
+
+        tile.extGeo = {
+            xMin: this.info.originPoint.x + r * s * tile.x,
+            xMax: this.info.originPoint.x + r * s * (tile.x + 1),
+            yMin: this.info.originPoint.y + r * s * tile.y,
+            yMax: this.info.originPoint.y + r * s * (tile.y + 1),
+        }
+
+        //TODO: adapt for COG image
+        tile.cells = []
+        /*tile.cells = cells
+        for (let cell of tile.cells) {
+            cell.x = tile.extGeo.xMin + cell.x * r
+            cell.y = tile.extGeo.yMin + cell.y * r
+        }*/
+
+        tile.lastUsed = now()
+        return tile
+    }
+
 
 
 
@@ -312,38 +346,6 @@ export class COGeo extends Dataset {
             }
         }
     }
-}
-
-
-//TODO: adapt for COG image
-function getGridTile(COGTileData, xT, yT, gridInfo) {
-
-    const tile = {}
-    /** @type {number} */
-    tile.x = xT
-    /** @type {number} */
-    tile.y = yT
-
-    const r = gridInfo.resolutionGeo
-    const s = gridInfo.tileSizeCell
-
-    tile.extGeo = {
-        xMin: gridInfo.originPoint.x + r * s * tile.x,
-        xMax: gridInfo.originPoint.x + r * s * (tile.x + 1),
-        yMin: gridInfo.originPoint.y + r * s * tile.y,
-        yMax: gridInfo.originPoint.y + r * s * (tile.y + 1),
-    }
-
-    //TODO: adapt for COG image
-    tile.cells = []
-    /*tile.cells = cells
-    for (let cell of tile.cells) {
-        cell.x = tile.extGeo.xMin + cell.x * r
-        cell.y = tile.extGeo.yMin + cell.y * r
-    }*/
-
-    tile.lastUsed = now()
-    return tile
 }
 
 
