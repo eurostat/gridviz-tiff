@@ -156,7 +156,7 @@ export class COGeo extends Dataset {
                             tileSizeCell: tileWidth,
                             originPoint: { x: originX, y: originY },
                             resolutionGeo: resolution,
-                            tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY },
+                            tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX - 1, yMax: tilesY - 1 },
                             noData: noData
                         }
                         //console.log(this.info)
@@ -251,7 +251,7 @@ export class COGeo extends Dataset {
 
                         this.cache[xT][yT] = tile
 
-                        if(this.map) this.map.redraw()
+                        if (this.map) this.map.redraw()
                     } catch (error) {
                         console.error(`COGeo failed to load tile ${xT},${yT} from ${this.url}`)
                         console.error(error)
@@ -277,13 +277,11 @@ export class COGeo extends Dataset {
         const oX = this.info?.originPoint.x;
         const oY = this.info?.originPoint.y;
 
-        //const bandsNb = data.len
-
         tile.extGeo = {
-            xMin: oX + r * s * tile.x,
-            xMax: oX + r * s * (tile.x + 1),
-            yMin: oY + r * s * tile.y,
-            yMax: oY + r * s * (tile.y + 1),
+            xMin: oX + r * s * xT,
+            xMax: oX + r * s * (xT + 1),
+            yMin: oY - r * s * (yT + 1),
+            yMax: oY - r * s * yT,
         }
 
         const [left, top] = window;
