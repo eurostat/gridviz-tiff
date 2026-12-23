@@ -218,31 +218,23 @@ export class COGeo extends Dataset {
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
 
-                //prepare cache
+                // prepare cache
                 if (!this.cache[xT]) this.cache[xT] = {}
 
-                //check if tile exists in the cache. A 'failed' tile is deliberately
-                //NOT retried here: getData() runs on every redraw, and redraw() fires
-                //on every pointermove during a pan/zoom (dozens of times per second).
-                //Retrying synchronously on every one of those calls turns one transient
-                //failure into a self-sustaining retry storm - many requests per second
-                //to the same tile URL, none of which ever get a chance to succeed -
-                //which starves that tile (and, by saturating the browser's per-origin
-                //connection limit, neighboring tiles too) into staying blank
-                //indefinitely. The scheduled retry in the catch block below already
-                //clears 'failed' and triggers a redraw a fixed 1500ms after the
-                //failure, which is the only retry path we want.
-                /** @type {object} */
+                // check if tile is in the cache
                 let tile = this.cache[xT][yT]
+
+                // tile exists in the cache
                 if (tile) {
-                    //in the view: not to be dropped
+                    // if tile not "failed" then mark as used now
                     if (typeof tile === 'object') tile.lastUsed = now()
                     continue
                 }
 
-                //mark tile as loading
+                // mark tile as loading
                 this.cache[xT][yT] = "loading";
 
+                // and launch http request to load it.
                 (async () => {
                     try {
                         //load tile from COGeo file
@@ -251,10 +243,11 @@ export class COGeo extends Dataset {
                         //index = yT * info.xTiles + xT.
                         console.log(`COGeo loading tile ${xT},${yT}`)
 
-
+                        /*
                         //TODO
                         const data = await this.readTile(xT, yT, { pool, crop: true })
                         console.log(data)
+                        */
 
                         this.cache[xT][yT] = getGridTile(null, xT, yT, this.info)
 
@@ -263,7 +256,6 @@ export class COGeo extends Dataset {
                         console.error(error)
                         this.cache[xT][yT] = 'failed'
                     }
-
                 })()
             }
         }
@@ -445,4 +437,4 @@ function validateRaster(resolutionX, resolutionY, image) {
 
 
 
-/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:object, noData:number|null }} GridInfo */
+/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:{xMin:number,yMin:number,xMax:number,yMax:number}, noData:number|null }} GridInfo */
