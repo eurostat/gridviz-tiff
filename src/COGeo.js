@@ -89,84 +89,84 @@ export class COGeo extends Dataset {
     loadInfo() {
         if (!this.info && this.infoLoadingStatus === 'notLoaded') {
             this.infoLoadingStatus = "Loading"
-            ; (async () => {
-                try {
-                    const remoteOptions = {
-                        allowFullFile: false,
-                        ...(this.remoteOptions.headers ? { headers: this.remoteOptions.headers } : {}),
-                        ...(this.remoteOptions.credentials
-                            ? { credentials: this.remoteOptions.credentials }
-                            : {}),
-                        ...(Number.isInteger(this.remoteOptions.maxRanges)
-                            ? { maxRanges: this.remoteOptions.maxRanges }
-                            : {}),
+                ; (async () => {
+                    try {
+                        const remoteOptions = {
+                            allowFullFile: false,
+                            ...(this.remoteOptions.headers ? { headers: this.remoteOptions.headers } : {}),
+                            ...(this.remoteOptions.credentials
+                                ? { credentials: this.remoteOptions.credentials }
+                                : {}),
+                            ...(Number.isInteger(this.remoteOptions.maxRanges)
+                                ? { maxRanges: this.remoteOptions.maxRanges }
+                                : {}),
+                        }
+                        const tiff = await fromUrl(this.url, remoteOptions)
+                        //console.log(`COGeo file ${this.url} opened successfully.`)
+
+                        //TODO deal with case when several images ?
+                        //const imageCount = await this.tiff.getImageCount()
+                        //console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
+
+                        this.image = await tiff.getImage(0)
+
+                        //console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
+
+                        //TODO
+                        //check it is tiled
+                        //const fd = image.fileDirectory
+                        //console.log(fd)
+                        //const isTiled = fd.TileWidth !== undefined
+                        // false => striped TIFF, not a proper COG
+                        //if (!isTiled) throw new Error('COGeo image must be tiled.')
+
+                        //get tiling scheme and check tiles are square
+                        const tileWidth = this.image.getTileWidth()
+                        const tileHeight = this.image.getTileHeight()
+                        if (tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
+                        this.tileSize = tileWidth
+                        const width = this.image.getWidth()
+                        const height = this.image.getHeight()
+
+                        const tilesX = Math.ceil(width / tileWidth)
+                        const tilesY = Math.ceil(height / tileHeight)
+
+                        //console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
+
+                        //const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
+                        //console.log(bbox)
+
+                        // top left corner
+                        const [originX, originY] = this.image.getOrigin()
+                        //console.log(`COGeo origin: ${originX}, ${originY}`)
+
+                        const [resolutionX, resolutionY] = this.image.getResolution()
+                        validateRaster(resolutionX, resolutionY, this.image)
+                        const resolution = Math.abs(resolutionX)
+                        //console.log(resolution)
+
+                        const noData = this.image.getGDALNoData()
+                        //console.log(noData)
+                        //console.log('COGeo metadata loaded from ' + this.url)
+
+                        // store info
+                        this.info = {
+                            tileSizeCell: tileWidth,
+                            originPoint: { x: originX, y: originY },
+                            resolutionGeo: resolution,
+                            tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY },
+                            noData: noData
+                        }
+                        //console.log(this.info)
+
+                        this.infoLoadingStatus = 'loaded'
+                        if (this.map) this.map.redraw()
+                    } catch (error) {
+                        console.error('Could not load metadata from ' + this.url)
+                        console.error(error)
+                        this.infoLoadingStatus = 'failed'
                     }
-                    const tiff = await fromUrl(this.url, remoteOptions)
-                    //console.log(`COGeo file ${this.url} opened successfully.`)
-
-                    //TODO deal with case when several images ?
-                    //const imageCount = await this.tiff.getImageCount()
-                    //console.log(`COGeo file ${this.url} contains ${imageCount} image(s).`)
-
-                    this.image = await tiff.getImage(0)
-
-                    //console.log(`COGeo image size: ${image.getWidth()} x ${image.getHeight()}`)
-
-                    //TODO
-                    //check it is tiled
-                    //const fd = image.fileDirectory
-                    //console.log(fd)
-                    //const isTiled = fd.TileWidth !== undefined
-                    // false => striped TIFF, not a proper COG
-                    //if (!isTiled) throw new Error('COGeo image must be tiled.')
-
-                    //get tiling scheme and check tiles are square
-                    const tileWidth = this.image.getTileWidth()
-                    const tileHeight = this.image.getTileHeight()
-                    if (tileWidth != tileHeight) throw new Error(`COGeo image tiles must be square: ${tileWidth} x ${tileHeight}.`)
-                    this.tileSize = tileWidth
-                    const width = this.image.getWidth()
-                    const height = this.image.getHeight()
-
-                    const tilesX = Math.ceil(width / tileWidth)
-                    const tilesY = Math.ceil(height / tileHeight)
-
-                    //console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
-
-                    //const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                    //console.log(bbox)
-
-                    // top left corner
-                    const [originX, originY] = this.image.getOrigin()
-                    //console.log(`COGeo origin: ${originX}, ${originY}`)
-
-                    const [resolutionX, resolutionY] = this.image.getResolution()
-                    validateRaster(resolutionX, resolutionY, this.image)
-                    const resolution = Math.abs(resolutionX)
-                    //console.log(resolution)
-
-                    const noData = this.image.getGDALNoData()
-                    //console.log(noData)
-                    //console.log('COGeo metadata loaded from ' + this.url)
-
-                    // store info
-                    this.info = {
-                        tileSizeCell: tileWidth,
-                        originPoint: { x: originX, y: originY },
-                        resolutionGeo: resolution,
-                        tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX, yMax: tilesY },
-                        noData: noData
-                    }
-                    //console.log(this.info)
-
-                    this.infoLoadingStatus = 'loaded'
-                    if (this.map) this.map.redraw()
-                } catch (error) {
-                    console.error('Could not load metadata from ' + this.url)
-                    console.error(error)
-                    this.infoLoadingStatus = 'failed'
-                }
-            })()
+                })()
         }
         return this
     }
@@ -254,9 +254,12 @@ export class COGeo extends Dataset {
 
                         // One typed array per band, already decompressed
                         const data = await this.image.readRasters({ window });
-                        console.log(data)
+                        //console.log(data)
 
-                        this.cache[xT][yT] = this.makeTileFromCOGData(data, xT, yT)
+                        const tile = this.makeTileFromCOGData(data, xT, yT, window)
+                        console.log(tile)
+
+                        this.cache[xT][yT] = tile
 
                     } catch (error) {
                         console.error(`COGeo failed to load tile ${xT},${yT} from ${this.url}`)
@@ -266,12 +269,11 @@ export class COGeo extends Dataset {
                 })()
             }
         }
-
         return this
     }
 
     //TODO: adapt for COG image
-    makeTileFromCOGData(data, xT, yT) {
+    makeTileFromCOGData(data, xT, yT, window) {
 
         const tile = {}
         /** @type {number} */
@@ -291,13 +293,53 @@ export class COGeo extends Dataset {
             yMax: this.info.originPoint.y + r * s * (tile.y + 1),
         }
 
-        //TODO: adapt for COG image
+        const [left, top] = window;
+        const originX = this.info?.originPoint.x;
+        const originY = this.info?.originPoint.y;
+
+        const [resX, resY] = this.image?.getResolution();
+        // resY is negative for north-up images
+        const imageWidth = this.image?.getWidth();
+        const imageHeight = this.image?.getHeight();
+
+        // NoData value declared in the file, or null if there is none
+        let noData = this.image?.getGDALNoData();
+        // Float32 bands store a rounded version of the declared value
+        const noDataPerBand = data.map(band =>
+            noData !== null && band instanceof Float32Array ? Math.fround(noData) : noData
+        );
+
         tile.cells = []
-        /*tile.cells = cells
-        for (let cell of tile.cells) {
-            cell.x = tile.extGeo.xMin + cell.x * r
-            cell.y = tile.extGeo.yMin + cell.y * r
-        }*/
+
+        for (let row = 0; row < data.height; row++) {
+            const imageRow = top + row;
+            if (imageRow < 0 || imageRow >= imageHeight) continue;
+            // padding outside the image
+
+            // Lower edge of the cell (also correct if resY is positive)
+            const y = originY + Math.min(imageRow * resY, (imageRow + 1) * resY);
+
+            for (let col = 0; col < data.width; col++) {
+                const imageCol = left + col;
+                if (imageCol < 0 || imageCol >= imageWidth) continue;
+
+                const cell = { x: originX + imageCol * resX, y };
+                const i = row * data.width + col;
+                let hasValue = false;
+
+                for (let b = 0; b < data.length; b++) {
+                    const value = data[b][i];
+                    // Object.is also matches NaN with NaN
+                    const isNoData = Number.isNaN(value) ||
+                        (noDataPerBand[b] !== null && (value === noDataPerBand[b] || Object.is(value, noDataPerBand[b])));
+
+                    cell[`band${b + 1}`] = isNoData ? undefined : value;
+                    if (!isNoData) hasValue = true;
+                }
+
+                if (hasValue) tile.cells.push(cell);
+            }
+        }
 
         tile.lastUsed = now()
         return tile
