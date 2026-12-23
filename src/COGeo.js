@@ -238,7 +238,7 @@ export class COGeo extends Dataset {
                 // and launch http request to load it.
                 (async () => {
                     try {
-                        console.log(`COGeo loading tile ${xT},${yT}`)
+                        console.log(`Loading tile ${xT},${yT}`)
                         //load tile from COGeo file
 
                         // Pixel window aligned on the tile: [left, top, right, bottom]
