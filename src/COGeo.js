@@ -19,9 +19,6 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 /** How many times the request of each tile has failed with no answer */
 const tileFailures = new Map()
 
-const pool = new Pool();
-
-
 /**
  * A dataset composed of a COGeo file.
  * @see https://www.cogeo.org/
@@ -81,6 +78,8 @@ export class COGeo extends Dataset {
 
         //launch loading of the COGeo information.
         this.loadInfo()
+
+        this.pool = new Pool();
     }
 
 
@@ -215,6 +214,7 @@ export class COGeo extends Dataset {
 
         //console.log(`COGeo getData() grid bounds: ${gb.xMin},${gb.yMin} - ${gb.xMax},${gb.yMax}`)
 
+        const pool = this.pool
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
 
