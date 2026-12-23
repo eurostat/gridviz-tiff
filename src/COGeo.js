@@ -251,6 +251,7 @@ export class COGeo extends Dataset {
 
                         this.cache[xT][yT] = tile
 
+                        if(this.map) this.map.redraw()
                     } catch (error) {
                         console.error(`COGeo failed to load tile ${xT},${yT} from ${this.url}`)
                         console.error(error)
