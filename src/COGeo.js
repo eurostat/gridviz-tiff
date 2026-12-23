@@ -57,7 +57,7 @@ export class COGeo extends Dataset {
         this.image
 
         /**
-         * Information on the COGeo file: origin point, resolution, etc.
+         * Information on the COGeo file: origin point, etc.
          *  @type {GridInfo | undefined}
          * @private
          *  */
@@ -150,12 +150,12 @@ export class COGeo extends Dataset {
                         //console.log('COGeo metadata loaded from ' + this.url)
 
                         // store info
+                        this.resolution = resolution
                         this.info = {
                             width,
                             height,
                             tileSizeCell: tileWidth,
                             originPoint: { x: originX, y: originY },
-                            resolutionGeo: resolution,
                             tilingBounds: { xMin: 0, yMin: 0, xMax: tilesX - 1, yMax: tilesY - 1 },
                             noData: noData
                         }
@@ -186,7 +186,7 @@ export class COGeo extends Dataset {
 
         //top left corner
         const po = this.info.originPoint,
-            r = this.info.resolutionGeo,
+            r = this.resolution,
             s = this.info.tileSizeCell
 
         return {
@@ -272,7 +272,7 @@ export class COGeo extends Dataset {
         /** @type {number} */
         tile.y = yT
 
-        const r = this.info.resolutionGeo
+        const r = this.resolution
         const s = this.info.tileSizeCell
         const oX = this.info?.originPoint.x;
         const oY = this.info?.originPoint.y;
@@ -352,6 +352,7 @@ export class COGeo extends Dataset {
         //grid bounds
         const gb = this.info.tilingBounds
 
+        const r = this.resolution
         for (let xT = Math.max(tb.xMin, gb.xMin); xT <= Math.min(tb.xMax, gb.xMax); xT++) {
             if (!this.cache[xT]) continue
             for (let yT = Math.max(tb.yMin, gb.yMin); yT <= Math.min(tb.yMax, gb.yMax); yT++) {
@@ -365,10 +366,10 @@ export class COGeo extends Dataset {
                 //this.cellsViewCache = this.cellsViewCache.concat(tile.cells)
 
                 for (const cell of tile.cells) {
-                    if (+cell.x + this.resolution < extGeo.xMin) continue
-                    if (+cell.x - this.resolution > extGeo.xMax) continue
-                    if (+cell.y + this.resolution < extGeo.yMin) continue
-                    if (+cell.y - this.resolution > extGeo.yMax) continue
+                    if (+cell.x + r < extGeo.xMin) continue
+                    if (+cell.x - r > extGeo.xMax) continue
+                    if (+cell.y + r < extGeo.yMin) continue
+                    if (+cell.y - r > extGeo.yMax) continue
                     this.cellsViewCache.push(cell)
                 }
             }
@@ -397,4 +398,4 @@ function validateRaster(resolutionX, resolutionY, image) {
 
 
 
-/** @typedef {{ width: number, height: number, tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:{xMin:number,yMin:number,xMax:number,yMax:number}, noData:number|null }} GridInfo */
+/** @typedef {{ width: number, height: number, tileSizeCell: number, originPoint: {x:number,y:number}, tilingBounds:{xMin:number,yMin:number,xMax:number,yMax:number}, noData:number|null }} GridInfo */
