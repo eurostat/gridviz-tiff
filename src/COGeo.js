@@ -2,7 +2,7 @@
 'use strict'
 
 import { Dataset } from 'gridviz'
-import { fromUrl, BaseDecoder, Pool, GeoTIFFImage } from 'geotiff'
+import { fromUrl, Pool, GeoTIFFImage } from 'geotiff'
 
 
 
@@ -76,6 +76,9 @@ export class COGeo extends Dataset {
          * */
         this.cache = {}
 
+        //TODO
+        this.bands = opts.bands   // 0-based band indices
+
         //launch loading of the COGeo information.
         this.loadInfo()
     }
@@ -130,11 +133,6 @@ export class COGeo extends Dataset {
 
                         const tilesX = Math.ceil(width / tileWidth)
                         const tilesY = Math.ceil(height / tileHeight)
-
-                        //console.log(`COGeo image tiles: ${tilesX} x ${tilesY} (${tileWidth} x ${tileHeight})`)
-
-                        //const bbox = image.getBoundingBox()   // [minX, minY, maxX, maxY]
-                        //console.log(bbox)
 
                         // top left corner
                         const [originX, originY] = this.image.getOrigin()
@@ -245,7 +243,7 @@ export class COGeo extends Dataset {
 
                         // Pixel window aligned on the tile: [left, top, right, bottom]
                         const window = [xT * ts, yT * ts, (xT + 1) * ts, (yT + 1) * ts];
-                        const data = await this.image.readRasters({ window });
+                        const data = await this.image.readRasters({ window, pool });
                         const tile = this.makeTileFromCOGData(data, xT, yT, window)
                         console.log(tile)
 
@@ -263,7 +261,14 @@ export class COGeo extends Dataset {
         return this
     }
 
-    //TODO: adapt for COG image
+
+    /**
+     * @param {*} data 
+     * @param {number} xT 
+     * @param {number} yT 
+     * @param {*} window 
+     * @returns 
+     */
     makeTileFromCOGData(data, xT, yT, window) {
 
         const tile = {}
@@ -323,7 +328,9 @@ export class COGeo extends Dataset {
                     if (!isNoData) hasValue = true;
                 }
 
-                if (hasValue) tile.cells.push(cell);
+                // keep cell if it has values and is not filtered out
+                if (hasValue && this.preprocess?.(cell) !== false)
+                    tile.cells.push(cell)
             }
         }
 
