@@ -151,6 +151,8 @@ export class COGeo extends Dataset {
 
                         // store info
                         this.info = {
+                            width,
+                            height,
                             tileSizeCell: tileWidth,
                             originPoint: { x: originX, y: originY },
                             resolutionGeo: resolution,
@@ -238,24 +240,12 @@ export class COGeo extends Dataset {
                 const ts = this.info.tileSizeCell;
                 (async () => {
                     try {
-                        //load tile from COGeo file
-
-                        //TODO
-                        //index = yT * info.xTiles + xT.
                         console.log(`COGeo loading tile ${xT},${yT}`)
-
-                        //TODO
-                        //const data = await this.readTile(xT, yT, { pool, crop: true })
-                        //console.log(data)
+                        //load tile from COGeo file
 
                         // Pixel window aligned on the tile: [left, top, right, bottom]
                         const window = [xT * ts, yT * ts, (xT + 1) * ts, (yT + 1) * ts];
-                        //console.log(window)
-
-                        // One typed array per band, already decompressed
                         const data = await this.image.readRasters({ window });
-                        //console.log(data)
-
                         const tile = this.makeTileFromCOGData(data, xT, yT, window)
                         console.log(tile)
 
@@ -284,7 +274,7 @@ export class COGeo extends Dataset {
         const r = this.info.resolutionGeo
         const s = this.info.tileSizeCell
         const oX = this.info?.originPoint.x;
-        const oy = this.info?.originPoint.y;
+        const oY = this.info?.originPoint.y;
 
         //const bandsNb = data.len
 
@@ -297,13 +287,11 @@ export class COGeo extends Dataset {
 
         const [left, top] = window;
 
-        const [resX, resY] = this.image?.getResolution();
-        // resY is negative for north-up images
-        const imageWidth = this.image?.getWidth();
-        const imageHeight = this.image?.getHeight();
+        const width = this.info?.width;
+        const height = this.info?.height;
 
         // NoData value declared in the file, or null if there is none
-        let noData = this.image?.getGDALNoData();
+        let noData = this.info?.noData;
         // Float32 bands store a rounded version of the declared value
         const noDataPerBand = data.map(band =>
             noData !== null && band instanceof Float32Array ? Math.fround(noData) : noData
@@ -313,17 +301,16 @@ export class COGeo extends Dataset {
 
         for (let row = 0; row < data.height; row++) {
             const imageRow = top + row;
-            if (imageRow < 0 || imageRow >= imageHeight) continue;
+            if (imageRow < 0 || imageRow >= height) continue;
             // padding outside the image
 
-            // Lower edge of the cell (also correct if resY is positive)
-            const y = oy + Math.min(imageRow * resY, (imageRow + 1) * resY);
+            const y = oY + Math.min(imageRow * -r, (imageRow + 1) * -r);
 
             for (let col = 0; col < data.width; col++) {
                 const imageCol = left + col;
-                if (imageCol < 0 || imageCol >= imageWidth) continue;
+                if (imageCol < 0 || imageCol >= width) continue;
 
-                const cell = { x: oX + imageCol * resX, y };
+                const cell = { x: oX + imageCol * r, y };
                 const i = row * data.width + col;
                 let hasValue = false;
 
@@ -411,6 +398,4 @@ function validateRaster(resolutionX, resolutionY, image) {
 
 
 
-
-
-/** @typedef {{ tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:{xMin:number,yMin:number,xMax:number,yMax:number}, noData:number|null }} GridInfo */
+/** @typedef {{ width: number, height: number, tileSizeCell: number, originPoint: {x:number,y:number}, resolutionGeo: number, tilingBounds:{xMin:number,yMin:number,xMax:number,yMax:number}, noData:number|null }} GridInfo */
