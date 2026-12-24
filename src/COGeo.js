@@ -244,9 +244,9 @@ export class COGeo extends Dataset {
                         // Pixel window aligned on the tile: [left, top, right, bottom]
                         const window = [xT * ts, yT * ts, (xT + 1) * ts, (yT + 1) * ts];
                         const data = await this.image.readRasters({ window, pool });
+                        console.log(`Done ${xT},${yT}`)
                         // use image.getTileOrStrip ?
                         const tile = this.makeTileFromCOGData(data, xT, yT, window)
-                        console.log(`Done ${xT},${yT}`)
 
                         this.cache[xT][yT] = tile
 

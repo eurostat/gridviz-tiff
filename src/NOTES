@@ -8,3 +8,20 @@ curl -sI "https://ec.europa.eu/eurostat/cache/GISCO/tiled-grids/test/euro_access
 Accept-Ranges: bytes → the server advertises range support
 Accept-Ranges: none (or the header missing) → not advertised (though some servers still support it, so do the real test below)
 Content-Length → total file size
+
+
+gdal_translate input.tif output.tif -of COG \
+  -co BLOCKSIZE=256 \
+  -co COMPRESS=DEFLATE \
+  -co PREDICTOR=YES \
+  -co OVERVIEW_RESAMPLING=AVERAGE \
+  -co NUM_THREADS=ALL_CPUS
+
+
+  gdal_translate input.tif output.tif -of COG \
+  -co BLOCKSIZE=256 \
+  -co COMPRESS=NONE \
+  -co OVERVIEWS=NONE \
+  -co NUM_THREADS=ALL_CPUS
+
+  
