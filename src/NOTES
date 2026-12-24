@@ -18,10 +18,9 @@ gdal_translate input.tif output.tif -of COG \
   -co NUM_THREADS=ALL_CPUS
 
 
-  gdal_translate input.tif output.tif -of COG \
+  gdal_translate test.tif test.cog.tif -of COG \
   -co BLOCKSIZE=256 \
   -co COMPRESS=NONE \
   -co OVERVIEWS=NONE \
   -co NUM_THREADS=ALL_CPUS
 
-  
